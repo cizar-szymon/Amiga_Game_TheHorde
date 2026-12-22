@@ -1,0 +1,15 @@
+# Original game files and everything derived from them never go into the repo
+private/
+extracted/
+build/
+/ghidra/
+*.gpr
+*.rep/
+*.lst
+stdout.txt
+stderr.txt
+__pycache__/
+.claude/
+
+# saved games of test runs
+sg[0-9][0-9][0-9][0-9][0-9][0-9].??

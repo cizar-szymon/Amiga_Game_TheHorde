@@ -1,0 +1,17 @@
+THE HORDE na Amigi z kartą Warp - historia wydań
+================================================
+
+Zgłaszanie błędu: podaj numer wydania (na ekranie tytułowym albo Version Horde
+w Shellu), Amigę i kartę, krainę i porę roku oraz co się stało; dołącz zapisaną grę
+(sg*.* w szufladzie gry) i RAM:Horde.log, jeśli jest.
+
+0.01 (22.12.2026)
+-----------------
+- Pierwsze wydanie: cała gra od wstępu do zwycięstwa - pięć krain, pory roku,
+  hordlingi, budowanie, poborca podatków, sklep, zdarzenia doradcy, mapa krain, obrazki
+  historii i napisy końcowe.
+- Filmy z płyty (wstęp, między krainami, doradca, koniec gry) w trzech wielkościach,
+  z dźwiękiem; dowolny klawisz przerywa film.
+- Muzyka z płyty (przekonwertowana do plików), dźwięki przez AHI.
+- Zapis gry i menu opcji, mysz, klawiatura, joystick i pad CD32.
+- Własny ekran RTG 8-bitowy, obraz x2 (SCALE=1|2|3).

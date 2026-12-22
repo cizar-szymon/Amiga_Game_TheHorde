@@ -1,0 +1,17 @@
+THE HORDE fur Amigas mit einer Warp-Karte - Versionsgeschichte
+===============================================================
+
+Fehler melden: die Versionsnummer (auf dem Titelbild oder Version Horde in der Shell),
+den Amiga und die Karte, das Land und die Jahreszeit und was passiert ist; dazu den
+Spielstand (sg*.* in der Schublade des Spiels) und RAM:Horde.log, falls vorhanden.
+
+0.01 (22.12.2026)
+-----------------
+- Erste Version: das ganze Spiel vom Vorspann bis zum Sieg - funf Lander, die
+  Jahreszeiten, die Hordlinge, das Bauen, der Steuereintreiber, der Laden, die
+  Ereignisse des Beraters, die Landkarte, die Geschichtsbilder und der Abspann.
+- Die Videos der CD (Vorspann, zwischen den Landern, der Berater, das Spielende) in
+  drei Groen, mit Ton; jede Taste uberspringt ein Video.
+- Die CD-Musik (in Dateien umgewandelt), Soundeffekte uber AHI.
+- Spielstande und Optionsmenu, Maus, Tastatur, Joystick und CD32-Pad.
+- Eigener 8-Bit-RTG-Bildschirm, Bild x2 (SCALE=1|2|3).

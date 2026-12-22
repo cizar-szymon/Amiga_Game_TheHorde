@@ -1,0 +1,2 @@
+# paths left out of the public GitHub tree (tools/push_public.sh); directories end with /
+CLAUDE.md

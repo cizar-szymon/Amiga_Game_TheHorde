@@ -1,0 +1,25 @@
+THE HORDE - installation / instalacja
+=====================================
+
+EN: The game needs the files of the original PC CD of The Horde (Crystal Dynamics, 1994).
+1. Copy from the CD into the data drawer: HORDE.EXE, HORDE.PKG and the videos, all
+   *.VDO and *.VDX files (31 files, about 250 MB). Without the videos the game runs
+   too (Tool Type NOVIDEO).
+2. The music: rip the audio tracks 2 to 13 of the CD to WAV files (44.1 kHz) on a PC,
+   then run  python tools/make_music.py RIPDIR OUTDIR  from the port's GitHub page
+   (github.com/cizar-szymon/Amiga_Game_TheHorde) and copy the files track02.raw ... track13.raw
+   into the music drawer (about 75 MB). Without them the game is silent apart from the
+   sound effects.
+3. Double-click the Horde icon. Needed: a Warp card with a 68060, AmigaOS 3.2, an RTG
+   card with an 8-bit 640x400 screen, AHI.
+
+PL: Gra potrzebuje plików z oryginalnej płyty PC The Horde (Crystal Dynamics, 1994).
+1. Skopiuj z płyty do szuflady data: HORDE.EXE, HORDE.PKG i filmy, wszystkie pliki
+   *.VDO i *.VDX (31 plików, około 250 MB). Bez filmów gra też działa (Tool Type
+   NOVIDEO).
+2. Muzyka: zgraj ścieżki audio 2-13 płyty do plików WAV (44,1 kHz) na PC, uruchom
+   python tools/make_music.py KATALOG_WAV KATALOG_WYJ  ze strony portu na GitHubie
+   (github.com/cizar-szymon/Amiga_Game_TheHorde) i skopiuj pliki track02.raw ... track13.raw do
+   szuflady music (około 75 MB). Bez nich gra ma tylko efekty dźwiękowe.
+3. Dwuklik na ikonie Horde. Potrzebne: karta Warp z 68060, AmigaOS 3.2, karta RTG
+   z ekranem 8-bitowym 640x400, AHI.

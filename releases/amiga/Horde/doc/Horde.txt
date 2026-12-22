@@ -1,0 +1,61 @@
+THE HORDE na Amigi z karta Warp
+===============================
+
+The Horde (Toys for Bob / Crystal Dynamics, 1994, PC CD) na Amidze. Program to nowy
+silnik napisany na 68060 i AmigaOS; gra korzysta z plikow oryginalnej plyty PC:
+grafika, dzwieki, filmy i muzyka pochodza z Twojego egzemplarza gry.
+
+Wymagania
+---------
+- Amiga z karta Warp (Warp 560, 1240, 1260, 1260 Extreme, 7060). Testowana na A1200
+  z karta Warp 1260 Extreme (68060, 100 MHz): okolo 20 krokow gry na sekunde (tempo
+  oryginalu), filmy w pelnych 15 klatkach na sekunde.
+- AmigaOS 3.2, karta graficzna RTG (Picasso96) z ekranem 8-bitowym 640x400
+  (320x200 przy SCALE=1, 960x600 przy SCALE=3).
+- AHI do dzwieku i muzyki (tryb ustawiony w preferencjach AHI, jednostka 0).
+- Pliki oryginalnej plyty PC (zobacz doc/Install.txt): razem z filmami i muzyka okolo
+  330 MB na dysku.
+
+Uruchomienie
+------------
+Dwuklik na ikonie Horde. Gra zaczyna sie filmem wstepnym, potem ekran tytulowy:
+New Game, Load Game, Quit. Po dziesieciu sekundach bez ruchu leci demo.
+
+Sterowanie
+----------
+  dzialanie            klawiatura USB   joystick / pad CD32 (port 2)    mysz
+  ruch / wskaznik      strzalki         drazek / krzyzak                ruch
+  przycisk 1           Z                ogien / czerwony                lewy przycisk
+  przycisk 2           X                drugi przycisk / niebieski      prawy przycisk
+  pauza                P
+  zapisane gry         F2
+  menu opcji           F3
+  powrot do tytulu     Esc (na ekranie tytulowym: koniec)
+Przycisk 1: miecz, postawienie przedmiotu, zamkniecie komunikatu. Przycisk 2: menu
+przedmiotow (w widoku rozstawiania menu rozstawiania). Dowolny klawisz albo przycisk
+przerywa film.
+
+Klawiatura: gra obsluguje tylko klawiature podlaczona przez USB (do karty Warp).
+Z klawiatura Amigi sterowanie dziala zle; wtedy joystick albo pad CD32.
+
+Menu opcji (F3)
+---------------
+Muzyka, dzwiek, filmy (trzy wielkosci: maly, duzy w paski, duzy), szczegoly, wyjscie
+z gry, powrot. Ustawienia zapisuja sie w horde.ini w szufladzie gry; tam sa tez zapisane
+gry (sg*.*).
+
+Tool Types ikony Horde
+----------------------
+  SCALE=1|2|3      wielkosc obrazu (domyslnie 2: ekran 640x400)
+  DATA=katalog     szuflada z plikami plyty (domyslnie PROGDIR:data)
+  MUSIC=katalog    szuflada z muzyka (domyslnie PROGDIR:music)
+  VIDEO=katalog    szuflada z filmami (domyslnie szuflada DATA)
+  SAVEDIR=katalog  zapisane gry i horde.ini (domyslnie PROGDIR:)
+  NOVIDEO          bez filmow
+  NOMUSIC          bez muzyki
+  NOSOUND          bez dzwiekow i muzyki
+  NOMOUSE          bez myszy
+  STATS            klatki i kroki gry na sekunde w tytule okna
+Tool Types w nawiasach, np. (NOVIDEO), to tylko podpowiedzi: zeby wlaczyc, usun nawiasy.
+
+Komunikaty o bledach przy starcie z ikony trafiaja do RAM:Horde.log.

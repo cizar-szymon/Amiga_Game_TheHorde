@@ -1,0 +1,60 @@
+THE HORDE for Amigas with a Warp card
+=====================================
+
+The Horde (Toys for Bob / Crystal Dynamics, 1994, PC CD) on the Amiga. The program is
+a new engine written for the 68060 and AmigaOS; it plays the game from the files of the
+original PC CD: the pictures, sounds, videos and music come from your own copy.
+
+Requirements
+------------
+- An Amiga with a Warp card (Warp 560, 1240, 1260, 1260 Extreme, 7060). Tested on an
+  A1200 with a Warp 1260 Extreme (68060 at 100 MHz): about 20 game steps a second (the
+  speed of the original) and the videos at their full 15 frames a second.
+- AmigaOS 3.2, an RTG graphics card (Picasso96) with an 8-bit 640x400 screen
+  (320x200 with SCALE=1, 960x600 with SCALE=3).
+- AHI for the sound and the music (the mode set in the AHI prefs, unit 0).
+- The files of the original PC CD (see doc/Install.txt): about 330 MB on the disk with
+  the videos and the music.
+
+Starting
+--------
+Double-click the Horde icon. The game starts with its intro video, then the title
+screen: New Game, Load Game, Quit. Ten seconds without input plays the demo.
+
+Controls
+--------
+  action               USB keyboard     joystick / CD32 pad (port 2)   mouse
+  move / pointer       cursor keys      stick / d-pad                  move
+  button 1             Z                fire / red                     left button
+  button 2             X                second button / blue           right button
+  pause                P
+  saved games          F2
+  options menu         F3
+  back to the title    Esc (at the title: quit)
+Button 1: the sword, put an item down, close a message. Button 2: the item menu (in the
+placement view the placement menu). Any key or button skips a video.
+
+Keyboard: the game supports only a keyboard connected through USB (to the Warp card).
+With the Amiga keyboard the controls work badly; use a joystick or a CD32 pad instead.
+
+The options menu (F3)
+---------------------
+Music, sound, video (three sizes of the videos: small, large with lines, large), detail,
+quit the game, back. The settings are kept in horde.ini in the game's drawer; the saved
+games (sg*.*) are there too.
+
+Tool Types of the Horde icon
+----------------------------
+  SCALE=1|2|3      picture size (default 2: a 640x400 screen)
+  DATA=dir         the drawer with the CD files (default PROGDIR:data)
+  MUSIC=dir        the drawer with the music (default PROGDIR:music)
+  VIDEO=dir        the drawer with the videos (default: the DATA drawer)
+  SAVEDIR=dir      the saved games and horde.ini (default PROGDIR:)
+  NOVIDEO          without the videos
+  NOMUSIC          without the music
+  NOSOUND          without sound effects and music
+  NOMOUSE          without the mouse
+  STATS            frames and game steps a second in the window title
+Tool Types in brackets, e.g. (NOVIDEO), are only hints: remove the brackets to use one.
+
+Error messages of a start from the icon go to RAM:Horde.log.

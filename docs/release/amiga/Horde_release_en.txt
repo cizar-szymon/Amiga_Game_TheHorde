@@ -1,0 +1,17 @@
+THE HORDE for Amigas with a Warp card - release history
+========================================================
+
+Reporting a bug: give the release number (on the title screen, or Version Horde in the
+Shell), the Amiga and card, the land and the season and what happened; add the saved
+game (sg*.* in the game's drawer) and RAM:Horde.log if there is one.
+
+0.01 (22.12.2026)
+-----------------
+- First release: the whole game from the intro to the victory - five lands, the
+  seasons, the hordlings, building, the tax collector, the shop, the advisor's events,
+  the map of the lands, the story pictures and the credits.
+- The videos of the CD (intro, between the lands, the advisor, the end of the game) in
+  three sizes, with sound; any key skips a video.
+- The CD music (converted to files), sound effects through AHI.
+- Saved games and the options menu, mouse, keyboard, joystick and CD32 pad.
+- Own 8-bit RTG screen, picture x2 (SCALE=1|2|3).

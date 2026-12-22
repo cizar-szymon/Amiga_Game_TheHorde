@@ -1,0 +1,82 @@
+# Our names for the CD HORDE.EXE flat image (tools/le_load.py, base 0x10000).
+# Format: hex_address name   # note.  Applied by HordeNames.java (sh tools/ghidra/run.sh names).
+#
+# --- program flow
+109f4 game_main
+103bc land_run              # one land: build/action phases, seasons
+101a0 play_video            # name -> .vdo/.vdx
+2b0e0 new_game_setup
+2a340 save_game
+22d0c demo_open             # resource 4 LZHUF stream
+22b14 demo_rewind
+# --- time and random
+33d64 rtc_ticks             # 128 Hz counter
+32fd4 wait_until_tick
+33e24 rnd                   # Park-Miller 16807, Schrage q=127773 r=2836
+610a0 g_rnd_seed
+9f1f8 g_rmblock             # real-mode block: tick, keyboard
+# --- state
+68f38 g_state               # 0x2B82 bytes, saved by save_game; first dword = flags
+68f3c g_state_prev_flags
+68f40 g_land                # 0..4
+68f42 g_season              # bits 0-1 season, bits 2+ year
+68f44 g_money
+68f52 g_map                 # u16 cells, 84 per row (0xA8 bytes), row index +2; low nibble terrain
+6ac30 g_map_occ             # u8 per cell, 84 per row, low 6 bits occupancy
+605dc g_frame_late
+605e4 g_skip_draw
+# --- objects
+7ed04 g_chauncey            # player object (also start point in the y-sorted list)
+719f8 g_obj_head
+719fc g_obj_tail
+71a00 g_obj_free
+71a04 g_obj_free_small
+10e50 obj_alloc
+10f44 obj_free
+110e4 obj_link
+110a4 obj_first
+110b4 obj_unlink
+1114c obj_set_timer         # n % 20 -> +0x11, +0x10 = 20
+1b3e8 world_to_cell         # (x, y/2, &cell) -> terrain kind or -1
+1b2b4 cell_hit_test
+1a3a8 land_ambient          # random water/lava objects, sounds near Chauncey
+# --- resources / memory
+31440 asset_get
+3dF00 res_load
+3bb88 mem_alloc
+3be14 mem_lock
+3bf48 mem_unlock
+3bc1c mem_free
+36ac8 lz_stream_open
+36cf8 lz_stream_close
+37e8c lz_stream_write
+# --- input / demo
+22b54 input_read            # one u32 input word per step, demo playback
+22870 snapshot_load         # state block + objects + seed (demo segment / saved game)
+32478 input_poll
+33e7c rnd_seed
+186c4 input_step            # key repeat, calls the input mode handler
+186b4 input_set_mode
+186bc input_get_mode
+7ed00 g_input
+7edcc g_input_mode
+7fd80 g_demo_stream
+7fd84 g_demo_playing
+# --- object step
+1a220 objs_think_all
+1a354 objs_after_all
+19bdc obj_think             # timers, death, think handler, velocity
+19d48 obj_after
+117e4 vel_step
+11208 obj_resort
+1fe24 land_draw
+# --- module initialisers
+13a94 chauncey_init
+16548 hordling_init
+2422c projectile_init
+12ba4 chauncey_think
+124f0 chauncey_move         # terrain speed, swimming, hurting cells
+1cf54 map_count             # occupancy counters
+1d970 season_summary        # income, summary screen
+216e4 input_mode_land
+21020 input_mode_build
