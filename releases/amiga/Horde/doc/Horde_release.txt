@@ -5,6 +5,19 @@ Zglaszanie bledu: podaj numer wydania (na ekranie tytulowym albo Version Horde
 w Shellu), Amige i karte, kraine i pore roku oraz co sie stalo; dolacz zapisana gre
 (sg*.* w szufladzie gry) i RAM:Horde.log, jesli jest.
 
+0.02 (23.12.2026)
+-----------------
+- Okno ustawien (ikona Horde): wielkosc obrazu, dzwiek, filmy, klawisze, przyciski
+  myszy i port 2; przycisk Graj uruchamia gre (HordeGame).
+- Wiekszy widok krainy: 320x240 i 640x480 (obok 320x200 i 640x400).
+- Dzwiek przez Paule (SOUND=PAULA) obok AHI; w oknie ustawien AHI / Paula / bez dzwieku.
+- Port 2: pad CD32 (Play = pauza) albo joystick z dwoma przyciskami (ogien 1 = miecz,
+  ogien 2 = przedmioty, PORT2=JOY).
+- Pauza (F1, P, Play na padzie CD32) z okienkiem Game Paused.
+- Szybsze rysowanie krainy.
+- Ekran tytulowy rozjasnia sie i sciemnia jak w oryginale, demo startuje po 10 s;
+  muzyka walki czeka na rog.
+
 0.01 (22.12.2026)
 -----------------
 - Pierwsze wydanie: cala gra od wstepu do zwyciestwa - piec krain, pory roku,

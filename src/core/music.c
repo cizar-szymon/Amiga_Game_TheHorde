@@ -4,6 +4,7 @@
 #include "assets.h"
 
 MusicHw g_music_hw;
+void (*g_music_pause)(int paused);
 static int cur, cur_loop;               /* 0x7FC94, 0x7FD0A */
 
 void music_set(int track, int loop)

@@ -34,6 +34,11 @@ int font_frame(const uint8_t *font, int ch, Frame *f)
     return 0;
 }
 
+void surf_sub(Surface *d, const Surface *s, int x, int y, int w, int h)
+{
+    surf_init(d, s->pix + y * s->pitch + x, w, h, s->pitch);
+}
+
 void surf_init(Surface *s, uint8_t *pix, int w, int h, int pitch)
 {
     s->pix = pix;

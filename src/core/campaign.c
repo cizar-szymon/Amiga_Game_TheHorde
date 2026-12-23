@@ -640,6 +640,53 @@ static void land_next(void)
     segue_map(g.land, 5, land_end_video);       /* 0x2B984: from the land to the castle */
 }
 
+/* land_run 0x105A4, g_state 0x40000000 (the word "dolldoor"): the land is won at once,
+   like after its last winter: the music stops (0x10220), the land ends (0x1098E) */
+void campaign_land_won(void)
+{
+    g.flags &= ~0x40000000u;
+    g.season = 0xFFFF;                  /* 0x1098E: between two lands */
+    snd_stop_all();
+    land_next();
+}
+
+/* 0x1AAC8 (game_main after a land left with g_state 0x08000000, the word "rollout"):
+   every video one after another, then the title */
+static unsigned all_n;
+static void all_next(void)
+{
+    char name[13];
+    unsigned i = all_n++;
+    if (i == 0)
+        snprintf(name, sizeof name, "intro");
+    else if (i <= 9) {                  /* segue00, segue10 ... segue03, segue13, segue04 */
+        unsigned k = i - 1;
+        snprintf(name, sizeof name, "segue%u%u", k & 1, k / 2);
+    } else if (i <= 12)
+        snprintf(name, sizeof name, "%s", i == 10 ? "failvill" : i == 11 ? "failtax" : "faildead");
+    else if (i <= 29) {                 /* the 17 advisor videos of the table at 0x60820 */
+        const uint8_t *t = exe_data(0x60820 + 6 * (i - 13), 4);
+        const uint8_t *s = t ? exe_data(rd_le32(t), 12) : NULL;
+        memcpy(name, s ? (const char *)s : "", s ? 12 : 1);
+        name[12] = 0;
+    } else if (i == 30)
+        snprintf(name, sizeof name, "victory");
+    else {
+        g.flags &= ~0x08000000u;
+        return;
+    }
+    video_play(name, all_next, 0);
+}
+
+int campaign_all_videos(void)
+{
+    if (!(g.flags & 0x08000000u))
+        return 0;
+    all_n = 0;
+    all_next();
+    return 1;
+}
+
 /* May advisor event e happen? Each one once per game (bits e + 8 of the dword at
    0x6BAB0), some only on some lands or with some items owned. */
 static int event_ok(unsigned e)

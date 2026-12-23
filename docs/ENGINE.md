@@ -47,6 +47,21 @@ pseudocode copied from the disassembly.
 - `0x22B54` reads the word: from the keyboard/joystick/mouse, or – in demo playback (`0x7FD84`)
   – from the LZHUF stream of resource 4; `0xFFFFFFFF` loads the next snapshot (`0x22870`).
   Any real input stops the demo. Recording writes the same stream.
+- **Controls of the original (live play, `0x22B54` with its argument set):** three input
+  devices made at start-up (`0x10010`, `0x29104`), asked in this order until one gives a
+  word: the keyboard as a joystick (`0x31E40` → handler `0x322D4`), the PC game port
+  joystick (`0x31F00` → `0x32364`, only when one is found; analog, a direction past ±0x2A
+  from the centre, buttons A and B) and the mouse (`0x31F78` → `0x28F64`). The keyboard
+  device holds six key codes of the game's own key table (copied from `0x32038`, indexed by
+  scan code; printable keys have their ASCII code, special keys 0x80 and up):
+  left 0x80 (scan 0x4B, Left arrow), right 0x81 (0x4D, Right), up 0x82 (0x48, Up), down
+  0x83 (0x50, Down), button 1 = 0x0A (0x1C, **Enter**), button 2 = 0x20 (0x39, **Space**).
+  The word is (right − left, down − up) with bit 19 for button 1 and bit 20 for button 2,
+  source 1 like the joystick. The mouse: left button = button 1, right = button 2. Fixed
+  keys besides: F1 pause (0x8D), F2 saved games (0x8E), F3 options (0x8F), Esc (0x1B) the
+  escape bit 0x800000. The keys are fixed in the program; there is no setup screen for them.
+  The port keeps the arrows and uses Z / X for the buttons (the key standard of all ports),
+  changeable in the launcher.
 - The demo restarts the full game state from the snapshot (state block, objects, random seed),
   so the game is fully deterministic from (snapshot, input words). The port must keep it so:
   replaying resource 4 is the main correctness test.
@@ -675,10 +690,33 @@ clip of the table at `0x60820`).
   second reader of the same file). The platforms run it in real time instead of the game
   steps; a key event ends it too; the sound goes on the music channel (22 050 Hz).
 
-## Cheats (strings at `0x60278…`)
+## Pause and cheats (`0x21DF8`, `0x21BAC`, words at `0x60278…`)
 
-`trot`, `turdodor`, `lootlord`, `trolldrool`, `loudtoot`, `dolldoor`, `rollout`, `oddrod` – effect
-to be found.
+- **Pause:** the keyboard handler (`0x32138` registers it: key table entry 0x8D = F1, and
+  0x1B = Esc) calls `0x21DF8` from input_read while F1 is held, unless g_state `0x100` is
+  set or the input mode is the shop (`0x2C6C0`) or the saved games / title (`0x2A740`).
+  It sets g_state `0x100`, fades the CD music out (`0x32EC4`), shows the message box
+  "Game Paused" (`0x21980` with the lines at `0x217B8`) with `0x21BAC` as its wait, then
+  waits until F1 is up, brings the music back (`0x32F34`) and clears `0x100`. The game
+  stands meanwhile. In the wait loop the press of F1 that opened the pause does not count;
+  after it was let go, F1 again ends the pause.
+- **Words:** in the same loop, state 0 waits for both buttons and up together while F1
+  is still held; state 1 for every input and F1 let go. Then each new input word is a
+  letter: button 1 `o` (0x6F), button 2 `t` (0x74), left `l`, right `r`, up `u`, down
+  `d`, the codes added up; a sum outside `d`..`u` (two at once) goes back to state 0, odd
+  states wait for the word to change. After each letter the word so far is compared with
+  the eight words of the table at `0x21798`; a match (with g_state `0x80000000` set while
+  it runs) starts the word again. 20 letters also start it again.
+- **Effects (jump table `0x21B8C`):** `trot` g_state `0x10000000` (Chauncey twice as fast),
+  `turdodor` `0x20000000` (no harm to Chauncey, `0x130C8`), `lootlord` money up to 30 000,
+  `trolldrool` every shop item offered (`0x6BAA4` = 0xFFFF), `loudtoot` the play area the
+  whole land (`0x2047C(0xA00, 0xA00)`), `dolldoor` `0x40000000` (land_run `0x105A4`: the land
+  ends as won, `0x1098E`), `rollout` `0x08000000 | 0x400` (the game ends; game_main plays
+  every video, `0x1AAC8`: intro, segue0N / segue1N, the three failure videos, the 17
+  advisor videos, victory), `oddrod` `0x04000000` (the village is never lost, `0x16AFC`).
+- Port: `src/core/pause.c`; the box in `msgbox.c`. PC: F1 or P (Pause stops the program
+  for debugging); `-cheat STEP WORD` enters a word like a player. Amiga: F1, P or Play of
+  the CD32 pad.
 
 ## Open
 
@@ -1445,7 +1483,10 @@ colours 0x80-0xFF. Prices: u16 table `0x2B9E0`.
 - **Demo:** 0x500 ticks (10 s) without any input word: g_state `0x20` and the demo
   (`0x22870`); a real input word stops it and the title comes back.
 - Port: `src/core/title.c`; the flow (title, load, game, demo) is in the platform mains.
-  The intro video and the failure videos: see "Video". Not yet: the fades, the sounds.
+  The intro video and the failure videos: see "Video". The palette fades in over 0x40
+  ticks before the input is read and out over 0x40 ticks after an entry is taken
+  (`0x33CB4`); the input does nothing while it fades in. Sounds: a move of the lit entry
+  and a choice (UI sounds 0 and 1).
 
 ## The options menu (g_state `0x2000`, `0x2DA88` / `0x2DFFC` / `0x2DE0C`)
 
@@ -1467,8 +1508,12 @@ colours 0x80-0xFF. Prices: u16 table `0x2B9E0`.
 - The bits `0xE0018` survive a new game (game_main) and a loaded game (`0x2A3FC` keeps
   them) and go to `horde.ini`.
 - Port: `menu.c` (`step_open_options`, `option_use`), `hud.c` (`options_panel_draw`),
-  `title.c` (`horde.ini` in the save directory). Of DETAIL only the cow frames (`0x1750C`)
-  act yet; SOUND, MUSIC and VIDEO act (see "Sound", "Music", "Video").
+  `title.c` (`horde.ini` in the save directory). SOUND, MUSIC and VIDEO act (see "Sound",
+  "Music", "Video"). Of DETAIL the port has the cow frames (`0x1750C`). The rest of low
+  detail is how the DOS engine saves time: while the view stands still (the camera the same
+  as in the last frame, g_state none of `0x3043` / `0x7843`) the panel layer (`0x1F95C`,
+  counter `0x60FB4`) is drawn again only every 8th frame, else its old picture stays. The
+  port draws the panel every frame (it costs little), so low detail shows no other change.
 
 ## Sound (`0x1C4E8`, `0x1C57C`, `0x1C5E8`, `0x1C700`; driver `0x33028`)
 
@@ -1521,8 +1566,11 @@ phase (`land_run` loads it at the start of each phase).
   (`0x2FA60`, not ported) plays `CDA 0x9400A02` once.
 - Port: `src/core/music.c`. PC: the tracks as WAV rips or `.raw` (`-music DIR`). Amiga:
   `trackNN.raw` streamed from `MUSIC=dir` through a fifth AHI channel (two buffers of one
-  second, swapped by the AHI sound hook, filled by the main loop). Not yet: the fade out,
-  waiting for the horn before the fight's track.
+  second, swapped by the AHI sound hook, filled by the main loop). The fight's track waits
+  in live play while a sound that is not a loop still plays (`snd_busy`); the demos and the
+  tests do not wait (PC `-waithorn` waits there too). At the end of a phase every sound
+  stops (`0x33584`). The fade out of `0x10220` (volume 0x80 to 0 over 4 ticks, 31 ms) is
+  not ported: the track stops at once.
 
 ## Between the lands (`0x2B488` map, `0x199F8` / `0x2F67C` pictures, `0x2FA60` end)
 

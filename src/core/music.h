@@ -6,6 +6,8 @@
 /* the platform: play track n (2-13) from its start, looping if loop; n 0 = stop */
 typedef void (*MusicHw)(int track, int loop);
 extern MusicHw g_music_hw;
+/* the platform: the music silent (1) or back (0) while the game is paused; may be NULL */
+extern void (*g_music_pause)(int paused);
 
 /* 0x1C49C: the current track; it plays unless the music is off */
 void music_set(int track, int loop);

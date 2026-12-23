@@ -5,6 +5,7 @@
 #include <string.h>
 
 Game g;
+int g_view_w = 320, g_view_h = 200;
 
 /* offsets inside the 0x2B82 state block (linear address - 0x68F38) */
 #define OFS_FLAGS      0x0000

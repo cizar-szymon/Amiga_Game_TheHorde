@@ -10,29 +10,33 @@ Requirements
 - An Amiga with a Warp card (Warp 560, 1240, 1260, 1260 Extreme, 7060). Tested on an
   A1200 with a Warp 1260 Extreme (68060 at 100 MHz): about 20 game steps a second (the
   speed of the original) and the videos at their full 15 frames a second.
-- AmigaOS 3.2, an RTG graphics card (Picasso96) with an 8-bit 640x400 screen
-  (320x200 with SCALE=1, 960x600 with SCALE=3).
-- AHI for the sound and the music (the mode set in the AHI prefs, unit 0).
+- AmigaOS 3.2, an RTG graphics card (Picasso96) with an 8-bit screen: 640x400 by
+  default; 320x200, 320x240 or 640x480 chosen in the settings window.
+- The sound and the music through AHI (the mode set in the AHI prefs, unit 0) or
+  straight through Paula (chosen in the settings window; no AHI, 8-bit, about 22 kHz).
 - The files of the original PC CD (see doc/Install.txt): about 330 MB on the disk with
   the videos and the music.
 
 Starting
 --------
-Double-click the Horde icon. The game starts with its intro video, then the title
-screen: New Game, Load Game, Quit. Ten seconds without input plays the demo.
+Double-click the Horde icon: the settings window opens (below). Play starts the game
+with its intro video, then the title screen: New Game, Load Game, Quit. Ten seconds
+without input plays the demo.
 
 Controls
 --------
   action               USB keyboard     joystick / CD32 pad (port 2)   mouse
   move / pointer       cursor keys      stick / d-pad                  move
-  button 1             Z                fire / red                     left button
-  button 2             X                second button / blue           right button
-  pause                P
+  button 1             Z                fire 1 / red                   left button
+  button 2             X                fire 2 / blue                  right button
+  pause                P, F1            Play                           -
   saved games          F2
   options menu         F3
   back to the title    Esc (at the title: quit)
 Button 1: the sword, put an item down, close a message. Button 2: the item menu (in the
 placement view the placement menu). Any key or button skips a video.
+The keys and the mouse buttons of the first four lines can be changed in the settings
+window; F1, F2, F3 and Esc stay. The other buttons of the CD32 pad do nothing.
 
 Keyboard: the game supports only a keyboard connected through USB (to the Warp card).
 With the Amiga keyboard the controls work badly; use a joystick or a CD32 pad instead.
@@ -43,18 +47,35 @@ Music, sound, video (three sizes of the videos: small, large with lines, large),
 quit the game, back. The settings are kept in horde.ini in the game's drawer; the saved
 games (sg*.*) are there too.
 
-Tool Types of the Horde icon
-----------------------------
+The settings window
+-------------------
+It fits a 640x480 Workbench; with a large font it gets scrollers. Two tabs:
+- Game: the picture (640x400 = the original doubled, 320x200, or a
+  bigger view of the land: 320x240, 640x480; the title, map and shop screens stay
+  320x200 in the middle), sound (AHI, Paula or none), videos (on or off).
+- Controls: for each action a USB keyboard key (Change, then press the key; a key used
+  by another action swaps with it) and a mouse button (left, right, middle or none);
+  the mouse can be switched off. Port 2: CD32 pad (d-pad, red, blue, Play) or a
+  two-button Joystick (stick, fire 1, fire 2); the buttons are fixed. The small
+  lamps light when a key or the stick is pressed. Default brings back the keys above.
+Play saves the settings (Horde.prefs in the game's drawer) and starts the game, Save
+only saves them, Quit leaves without saving.
+
+The game from the Shell
+-----------------------
+The game itself is HordeGame; started from the Shell it takes these options:
   SCALE=1|2|3      picture size (default 2: a 640x400 screen)
+  SCREEN=320x240|640x480  a bigger view of the land
   DATA=dir         the drawer with the CD files (default PROGDIR:data)
   MUSIC=dir        the drawer with the music (default PROGDIR:music)
   VIDEO=dir        the drawer with the videos (default: the DATA drawer)
   SAVEDIR=dir      the saved games and horde.ini (default PROGDIR:)
   NOVIDEO          without the videos
   NOMUSIC          without the music
+  SOUND=PAULA      the sound and the music straight through Paula (default AHI)
   NOSOUND          without sound effects and music
   NOMOUSE          without the mouse
+  PORT2=JOY        port 2 read as a two-button joystick (without it: CD32 pad sensed)
   STATS            frames and game steps a second in the window title
-Tool Types in brackets, e.g. (NOVIDEO), are only hints: remove the brackets to use one.
 
-Error messages of a start from the icon go to RAM:Horde.log.
+Error messages of a start from the settings window go to RAM:Horde.log.

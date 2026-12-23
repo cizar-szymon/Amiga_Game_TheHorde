@@ -36,6 +36,7 @@ void snd_update(void);
 void snd_stop_all(void);
 /* the screens' sounds: snd_start of SND_UI n on channel 0, priority 2 (0 a move, 1 a choice) */
 void snd_ui(unsigned n);
+int snd_busy(void);
 /* snd_ui(0) only while channel 0 is quiet (0x3350C) */
 void snd_ui_quiet(void);
 int snd_playing(int ch);

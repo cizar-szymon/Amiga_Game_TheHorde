@@ -24,6 +24,7 @@
 #include "season.h"
 #include "campaign.h"
 #include "msgbox.h"
+#include "pause.h"
 #include "le.h"
 
 #include <stdio.h>
@@ -89,9 +90,15 @@ void step_open_load(void)
     saves_open(0);
 }
 
+int g_wait_horn;
+static int horn_wait;                   /* a pass waits for the horn (pass_end) */
+static int pause_hold;                  /* the pass in the pause has begun already */
+
 void step_reset(void)
 {
     int i;
+    horn_wait = pause_hold = 0;
+    pause_reset();
     g_land_quit = 0;
     tick_err = 20;
     g_step = 0;
@@ -126,6 +133,32 @@ int step_ticks(void)
     return 6;
 }
 
+/* 0x20594 in the action view: the camera with land position (x, y) in the middle, kept
+   over the area (x, y, w, h, y doubled); an area smaller than the port's bigger view is
+   shown in its middle */
+void view_cam(int x, int y, int ax, int ay, int aw, int ah, int *pcx, int *pcy)
+{
+    int cx = (int16_t)(x - VIEW_W / 2), cy = (int16_t)((y >> 1) - VIEW_H / 2), lim;
+    if (aw < VIEW_W)
+        cx = ax - (VIEW_W - aw) / 2;
+    else if (ax < cx) {
+        if (cx + VIEW_W > ax + aw)
+            cx = ax + aw - VIEW_W;
+    } else
+        cx = ax;
+    lim = ay >> 1;
+    if ((ah >> 1) < VIEW_H)
+        cy = lim - (VIEW_H - (((ay + ah) >> 1) - lim)) / 2;
+    else if (lim < cy) {
+        lim = (ay + ah) >> 1;
+        if (lim < cy + VIEW_H)
+            cy = lim - VIEW_H;
+    } else
+        cy = lim;
+    *pcx = (int16_t)cx;
+    *pcy = (int16_t)cy;
+}
+
 static void camera_store(void)
 {
     wr_le16(g.raw_extra + XOFS_CAM, (uint16_t)g.cam_x);
@@ -138,25 +171,31 @@ void camera_follow(void)
 {
     const Obj *ch;
     int ax, ay, aw, ah, cx, cy, lim;
-    if (g.flags & 1) {
-        if (g.cam_x < 1 || g.cam_x + 320 > 320)
-            g.cam_x = 0;
-        if (g.cam_y < 1)
+    if (g.flags & 1) {                  /* the overview is 320 x 320 */
+        if (VIEW_W > 320 || g.cam_x < 1 || g.cam_x + VIEW_W > 320)
+            g.cam_x = (int16_t)((320 - VIEW_W) / 2);
+        if (VIEW_H >= 320)
+            g.cam_y = (int16_t)((320 - VIEW_H) / 2);
+        else if (g.cam_y < 1)
             g.cam_y = 0;
-        else if (g.cam_y + 200 > 320)
-            g.cam_y = 0x78;
+        else if (g.cam_y + VIEW_H > 320)
+            g.cam_y = (int16_t)(320 - VIEW_H);
         camera_store();
         return;
     }
     if (g.flags & 0x4000) {
-        if (g.cam_x < 1)
+        if (VIEW_W >= 960)
+            g.cam_x = (int16_t)((960 - VIEW_W) / 2);
+        else if (g.cam_x < 1)
             g.cam_x = 0;
-        else if (g.cam_x + 320 > 960)
-            g.cam_x = 640;
-        if (g.cam_y < 1)
+        else if (g.cam_x + VIEW_W > 960)
+            g.cam_x = (int16_t)(960 - VIEW_W);
+        if (VIEW_H >= 600)
+            g.cam_y = (int16_t)((600 - VIEW_H) / 2);
+        else if (g.cam_y < 1)
             g.cam_y = 0;
-        else if (g.cam_y + 200 > 600)
-            g.cam_y = 400;
+        else if (g.cam_y + VIEW_H > 600)
+            g.cam_y = (int16_t)(600 - VIEW_H);
         camera_store();
         return;
     }
@@ -165,20 +204,8 @@ void camera_follow(void)
     ch = &g_obj[g_chauncey];
     ax = rd_les16(g.raw + 0x2B70); ay = rd_les16(g.raw + 0x2B72);
     aw = rd_les16(g.raw + 0x2B74); ah = rd_les16(g.raw + 0x2B76);
-    cx = (int16_t)(ch->x - 160);
-    if (ax < cx) {
-        if (cx + 320 > ax + aw)
-            cx = ax + aw - 320;
-    } else
-        cx = ax;
-    cy = (int16_t)((ch->y >> 1) - 100);
-    lim = ay >> 1;
-    if (lim < cy) {
-        lim = (ay + ah) >> 1;
-        if (lim < cy + 200)
-            cy = lim - 200;
-    } else
-        cy = lim;
+    view_cam(ch->x, ch->y, ax, ay, aw, ah, &cx, &cy);
+    (void)lim;
     g.cam_x = (int16_t)cx;
     g.cam_y = (int16_t)cy;
     camera_store();
@@ -502,7 +529,8 @@ static void land_exit(void)
     unsigned crops;
     if (g_land_exit_hook)
         g_land_exit_hook();
-    music_stop();                       /* 0x10220 (the original fades it out) */
+    music_stop();                       /* 0x10220: the music faded out over 4 ticks, */
+    snd_stop_all();                     /* then every sound stopped (0x33584) */
     g.flags &= 0xFFFFEDFEu;
     crops = season_end_objects();
     if (g.raw[0x2B78] == 13) {
@@ -527,6 +555,13 @@ static void land_exit(void)
 static void pass_end(void)
 {
     if ((g.flags & 0x800) && g.raw[0x2B78] != 13) {
+        /* 0x107C0: when the fight begins its music waits until no sound plays (the horn);
+           the rest of the pass waits with it. Only in live play (g_wait_horn): the demos
+           and the tests run without it. */
+        if (g_wait_horn && (g.prev_flags & 0x800) && !(g.flags & 0x40) && snd_busy()) {
+            horn_wait = 1;
+            return;
+        }
         music_phase();                  /* 0x107EE: the land's track of this phase */
         g.flags &= ~0x800u;
     }
@@ -540,6 +575,15 @@ void game_step(uint32_t input)
     int tail = 0;
     if (g_land_quit)
         return;
+    if (horn_wait) {
+        if (!snd_busy()) {
+            horn_wait = 0;
+            pass_end();
+        }
+        g_clock += g_step_wait = (unsigned)step_ticks();
+        g_step++;
+        return;
+    }
     /* input_read: the keyboard and the joystick first, else the mouse; the screens that
        wait for a click read only its buttons (input_poll) */
     if (!input)
@@ -548,7 +592,7 @@ void game_step(uint32_t input)
         input_source(input);
     if (g_segue) {
         segue_input(input);
-        g_clock += (unsigned)step_ticks();
+        g_clock += g_step_wait = (unsigned)step_ticks();
         g_step++;
         return;
     }
@@ -564,39 +608,39 @@ void game_step(uint32_t input)
                 menu_reset();
             }
         }
-        g_clock += (unsigned)step_ticks();
+        g_clock += g_step_wait = (unsigned)step_ticks();
         g_step++;
         return;
     }
     if (g_shop) {
         if (shop_input(input))
             season_after_shop();
-        g_clock += (unsigned)step_ticks();
+        g_clock += g_step_wait = (unsigned)step_ticks();
         g_step++;
         return;
     }
     if (g_tax) {
         if (tax_input(input))
             season_after_tax();
-        g_clock += (unsigned)step_ticks();
+        g_clock += g_step_wait = (unsigned)step_ticks();
         g_step++;
         return;
     }
     if (g_report) {
         if (season_report_input(input))
             season_next();
-        g_clock += (unsigned)step_ticks();
+        g_clock += g_step_wait = (unsigned)step_ticks();
         g_step++;
         return;
     }
     if (g_msgbox) {
         if (msg_input(input, g_clock))
             pass_end();
-        g_clock += (unsigned)step_ticks();
+        g_clock += g_step_wait = (unsigned)step_ticks();
         g_step++;
         return;
     }
-    if (sub == 0) {
+    if (sub == 0 && !pause_hold) {
         if (fresh) {
             /* The original loads a demo snapshot while reading the input of a pass
                (0x22B54): either land_run was entered with g_state 0x20 (0x103C7), which
@@ -611,10 +655,25 @@ void game_step(uint32_t input)
             land_ambient();
         }
     }
+    /* input_read (0x22B54 -> 0x32478) after the start of a pass: the pause key */
+    if (sub == 0 && pause_step(input)) {
+        pause_hold = 1;
+        g_clock += g_step_wait = (unsigned)step_ticks();
+        g_step++;
+        return;
+    }
+    pause_hold = 0;
     g_step_wait = (unsigned)step_ticks();
     input_step(input, g_clock);
-    if (sub == 0)
+    if (sub == 0) {
         hud_update();                   /* 0x1F95C runs before the objects move */
+        if (g.flags & 0x40000000u) {    /* 0x105A4: the word "dolldoor" */
+            campaign_land_won();
+            g_clock += g_step_wait;
+            g_step++;
+            return;
+        }
+    }
     if (g.flags & 2)
         sub = 0;
     else if ((g.prev_flags ^ g.flags) & 0x1000)

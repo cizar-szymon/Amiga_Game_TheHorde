@@ -15,9 +15,10 @@ music come from your own CD).
 - The whole game: five lands, the seasons, the hordlings, building, the tax collector,
   the shop, the advisor's events, the map of the lands, the story pictures, the credits.
 - The videos of the CD (decoded from the original files) in three sizes, with sound.
-- The CD music (converted once on a PC with `tools/make_music.py`), sound effects
-  through AHI.
+- The CD music (converted once on a PC with `tools/make_music.py`), sound effects;
+  through AHI or straight through Paula (the settings window).
 - Saved games and the options menu; mouse, keyboard, joystick and CD32 pad.
+- A settings window on the Workbench: picture size, sound, videos, keys and mouse buttons.
 - Own 8-bit RTG screen (320x200 x2 by default), about 20 game steps a second (the speed
   of the original) and the videos at 15 frames a second on the A1200 + Warp 1260.
 
@@ -28,10 +29,11 @@ the Amiga and unpack it with `UnZip Horde-<version>.zip -d Work:Games`, then put
 files into the drawers as `doc/Install.txt` says. WARP HUB installs it too.
 
 Requirements: a Warp card with a 68060 (68040 untested), AmigaOS 3.2, an RTG card with an
-8-bit 640x400 screen, AHI, about 330 MB with the videos and the music. Controls: a
+8-bit 640x400 screen, AHI (or Paula), about 330 MB with the videos and the music. Controls: a
 joystick / CD32 pad, the mouse, or a keyboard **connected through USB** (to the Warp card;
-the Amiga keyboard works badly). The settings are Tool Types of the Horde icon (see
-`doc/Horde_en.txt`) and the options menu of the game (F3).
+the Amiga keyboard works badly). The Horde icon opens a settings window (picture size,
+sound, videos, the keys and mouse buttons; see `doc/Horde_en.txt`), the rest is in the
+options menu of the game (F3).
 
 The game files are **not included**: from the PC CD of The Horde copy `HORDE.EXE`,
 `HORDE.PKG` and the 31 `*.VDO` / `*.VDX` videos into `data`; rip the audio tracks 2-13 to
@@ -76,7 +78,7 @@ Code paths of the original that are not ported yet are counted and printed at th
 Amiga build (Docker image `amixcom-build` with bebbo m68k-amigaos-gcc 6.5.0b and libnix):
 
 ```
-sh docker/build_amiga.sh              # -> build/amiga/Horde
+sh docker/build_amiga.sh              # -> build/amiga/Horde (the game), HordeLaunch (the settings window)
 Horde DATA=dir                        # the game from its title; dir = folder with HORDE.PKG and HORDE.EXE (default PROGDIR:data)
 Horde DEMO=1 SCALE=2 STATS            # demo segment, screen 320x200 x SCALE, fps in the title
 Horde STEPS=600 SHOT=RAM:f.bmp        # test: 600 steps without a screen, save the frame
@@ -88,7 +90,8 @@ always quits), P pause, D next demo segment (`DEMO=n`). In a game: arrows, Z = b
 X = button 2, E ends the placement phase; joystick / CD32 pad in port 2 (read once a step);
 the mouse (left = button 1, right = button 2). `SAVEDIR=dir` holds the saved games and
 `horde.ini` (default `PROGDIR:`). Sound effects through AHI (the mode of AHI unit 0 in the
-AHI prefs); `NOSOUND` leaves them out. CD music: rip tracks 2-13 of your CD to WAV, then
+AHI prefs), or `SOUND=PAULA`: mixed by the game, 8-bit about 22 kHz on two Paula channels;
+`NOSOUND` leaves them out. CD music: rip tracks 2-13 of your CD to WAV, then
 `python tools/make_music.py RIPDIR OUTDIR` and copy OUTDIR as `music` next to the program
 (`MUSIC=dir` elsewhere, `NOMUSIC` without).
 

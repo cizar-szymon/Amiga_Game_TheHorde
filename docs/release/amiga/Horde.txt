@@ -10,30 +10,34 @@ Wymagania
 - Amiga z kartą Warp (Warp 560, 1240, 1260, 1260 Extreme, 7060). Testowana na A1200
   z kartą Warp 1260 Extreme (68060, 100 MHz): około 20 kroków gry na sekundę (tempo
   oryginału), filmy w pełnych 15 klatkach na sekundę.
-- AmigaOS 3.2, karta graficzna RTG (Picasso96) z ekranem 8-bitowym 640x400
-  (320x200 przy SCALE=1, 960x600 przy SCALE=3).
-- AHI do dźwięku i muzyki (tryb ustawiony w preferencjach AHI, jednostka 0).
+- AmigaOS 3.2, karta graficzna RTG (Picasso96) z ekranem 8-bitowym: domyślnie
+  640x400; 320x200, 320x240 albo 640x480 do wyboru w oknie ustawień.
+- Dźwięk i muzyka przez AHI (tryb ustawiony w preferencjach AHI, jednostka 0) albo
+  wprost przez Paulę (wybór w oknie ustawień; bez AHI, 8 bitów, ok. 22 kHz).
 - Pliki oryginalnej płyty PC (zobacz doc/Install.txt): razem z filmami i muzyką około
   330 MB na dysku.
 
 Uruchomienie
 ------------
-Dwuklik na ikonie Horde. Gra zaczyna się filmem wstępnym, potem ekran tytułowy:
-New Game, Load Game, Quit. Po dziesięciu sekundach bez ruchu leci demo.
+Dwuklik na ikonie Horde otwiera okno ustawień (niżej). Graj uruchamia grę: najpierw
+film wstępny, potem ekran tytułowy: New Game, Load Game, Quit. Po dziesięciu sekundach
+bez ruchu leci demo.
 
 Sterowanie
 ----------
   działanie            klawiatura USB   joystick / pad CD32 (port 2)    mysz
   ruch / wskaźnik      strzałki         drążek / krzyżak                ruch
-  przycisk 1           Z                ogień / czerwony                lewy przycisk
-  przycisk 2           X                drugi przycisk / niebieski      prawy przycisk
-  pauza                P
+  przycisk 1           Z                fire 1 / czerwony               lewy przycisk
+  przycisk 2           X                fire 2 / niebieski              prawy przycisk
+  pauza                P, F1            Play                            -
   zapisane gry         F2
   menu opcji           F3
   powrót do tytułu     Esc (na ekranie tytułowym: koniec)
 Przycisk 1: miecz, postawienie przedmiotu, zamknięcie komunikatu. Przycisk 2: menu
 przedmiotów (w widoku rozstawiania menu rozstawiania). Dowolny klawisz albo przycisk
 przerywa film.
+Klawisze i przyciski myszy z pierwszych czterech wierszy można zmienić w oknie
+ustawień; F1, F2, F3 i Esc są stałe. Pozostałe przyciski pada CD32 nic nie robią.
 
 Klawiatura: gra obsługuje tylko klawiaturę podłączoną przez USB (do karty Warp).
 Z klawiaturą Amigi sterowanie działa źle; wtedy joystick albo pad CD32.
@@ -44,18 +48,37 @@ Muzyka, dźwięk, filmy (trzy wielkości: mały, duży w paski, duży), szczegó
 z gry, powrót. Ustawienia zapisują się w horde.ini w szufladzie gry; tam są też zapisane
 gry (sg*.*).
 
-Tool Types ikony Horde
-----------------------
+Okno ustawień
+-------------
+Mieści się na Workbenchu 640x480; przy dużej czcionce dostaje suwaki. Dwie zakładki:
+- Gra: obraz (640x400 = oryginał powiększony dwa razy, 320x200
+  albo większy widok krainy: 320x240, 640x480; ekran tytułowy, mapa i sklep zostają
+  w rozmiarze 320x200 na środku), dźwięk (AHI, Paula albo bez), filmy (włączone albo nie).
+- Sterowanie: przy każdym działaniu klawisz klawiatury USB (Zmień, potem naciśnij
+  klawisz; klawisz innego działania zamienia się z nim) i przycisk myszy (lewy, prawy,
+  środkowy albo żaden); mysz można wyłączyć. Port 2: Pad CD32 (krzyżak, czerwony,
+  niebieski, Play) albo Joystick z dwoma przyciskami (drążek, fire 1, fire 2); przyciski
+  są stałe.
+  Lampki świecą przy naciśnięciu klawisza albo drążka. Domyślne przywraca klawisze
+  z tabeli wyżej.
+Graj zapisuje ustawienia (Horde.prefs w szufladzie gry) i uruchamia grę, Zapisz tylko
+je zapisuje, Wyjdź zamyka okno bez zapisu.
+
+Gra z Shella
+------------
+Sama gra to HordeGame; uruchomiona z Shella przyjmuje opcje:
   SCALE=1|2|3      wielkość obrazu (domyślnie 2: ekran 640x400)
+  SCREEN=320x240|640x480  większy widok krainy
   DATA=katalog     szuflada z plikami płyty (domyślnie PROGDIR:data)
   MUSIC=katalog    szuflada z muzyką (domyślnie PROGDIR:music)
   VIDEO=katalog    szuflada z filmami (domyślnie szuflada DATA)
   SAVEDIR=katalog  zapisane gry i horde.ini (domyślnie PROGDIR:)
   NOVIDEO          bez filmów
   NOMUSIC          bez muzyki
+  SOUND=PAULA      dźwięk i muzyka wprost przez Paulę (domyślnie AHI)
   NOSOUND          bez dźwięków i muzyki
   NOMOUSE          bez myszy
+  PORT2=JOY        port 2 jako joystick z dwoma przyciskami (bez tego: pad CD32)
   STATS            klatki i kroki gry na sekundę w tytule okna
-Tool Types w nawiasach, np. (NOVIDEO), to tylko podpowiedzi: żeby włączyć, usuń nawiasy.
 
-Komunikaty o błędach przy starcie z ikony trafiają do RAM:Horde.log.
+Komunikaty o błędach przy starcie z okna ustawień trafiają do RAM:Horde.log.

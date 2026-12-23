@@ -26,6 +26,8 @@ int  sprite_frame(const uint8_t *set, int i, Frame *f);
 int  font_frame(const uint8_t *font, int ch, Frame *f);
 
 void surf_init(Surface *s, uint8_t *pix, int w, int h, int pitch);
+/* A w x h window of s at (x, y) (port: the 320 x 200 screen parts inside a bigger view). */
+void surf_sub(Surface *d, const Surface *s, int x, int y, int w, int h);
 /* Draws frame with its hot spot at (x, y). */
 void sprite_draw(Surface *s, const Frame *f, int x, int y);
 /* Same, every drawn pixel in colour (font glyphs: the text colour). */

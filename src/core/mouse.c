@@ -15,6 +15,8 @@
 #include "shop.h"
 #include "savegame.h"
 #include "title.h"
+#include "tax.h"
+#include "segue.h"
 
 #define EX_PTR   0x48           /* 0x6BB04 */
 #define EX_CAM   0x54           /* 0x6BB10 */
@@ -59,10 +61,15 @@ void mouse_get(int *x, int *y)
     *y = ex16s(EX_PTR + 2) + pend_y;
 }
 
+/* the screen the pointer is on: the land view, or 320 x 200 for the game's other screens */
+static int in_view(void) { return !g_title && !g_shop && !g_saves && !g_tax && !g_segue; }
+int mouse_w(void) { return in_view() ? VIEW_W : 320; }
+int mouse_h(void) { return in_view() ? VIEW_H : 200; }
+
 static void ptr_set(int x, int y)
 {
-    x = clamp((int16_t)x, 319);
-    y = clamp((int16_t)y, 199);
+    x = clamp((int16_t)x, mouse_w() - 1);
+    y = clamp((int16_t)y, mouse_h() - 1);
     wr_le16(g.raw_extra + EX_PTR, (uint16_t)x);
     wr_le16(g.raw_extra + EX_PTR + 2, (uint16_t)y);
     mouse_warp(x, y);
@@ -92,7 +99,7 @@ uint32_t mouse_word(int raw)
     px = ex16s(EX_PTR);
     py = ex16s(EX_PTR + 2);
     if (pend_x || pend_y) {             /* 0x28EC4: the driver moved */
-        int nx = clamp(px + pend_x, 319), ny = clamp(py + pend_y, 199);
+        int nx = clamp(px + pend_x, mouse_w() - 1), ny = clamp(py + pend_y, mouse_h() - 1);
         pend_x = pend_y = 0;
         if (nx != px || ny != py) {
             ptr_set(nx, ny);
@@ -103,12 +110,13 @@ uint32_t mouse_word(int raw)
     }
     if (!g_saves && !g_title) {
         if (g.flags & 0x1000) {
-            if (px != 0xA0 || py != 100) {
-                int dx = px - 0xA0 >= 0x20 ? 1 : px - 0xA0 < -0x1F ? -1 : 0;
-                int dy = py - 100 >= 0x20 ? 1 : py - 100 < -0x1F ? -1 : 0;
+            int mx = VIEW_W / 2, my = VIEW_H / 2;     /* (160, 100) */
+            if (px != mx || py != my) {
+                int dx = px - mx >= 0x20 ? 1 : px - mx < -0x1F ? -1 : 0;
+                int dy = py - my >= 0x20 ? 1 : py - my < -0x1F ? -1 : 0;
                 if (dx || dy) {
                     w = (w & 0xFFFF0000u) | (uint8_t)(int8_t)dx | (uint32_t)(uint8_t)(int8_t)dy << 8;
-                    ptr_set(0xA0, 100);
+                    ptr_set(mx, my);
                 }
             }
         } else if (!(g.flags & 0x41) && !g_shop && g_chauncey >= 0) {

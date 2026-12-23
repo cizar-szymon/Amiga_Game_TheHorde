@@ -5,6 +5,19 @@ Fehler melden: die Versionsnummer (auf dem Titelbild oder Version Horde in der S
 den Amiga und die Karte, das Land und die Jahreszeit und was passiert ist; dazu den
 Spielstand (sg*.* in der Schublade des Spiels) und RAM:Horde.log, falls vorhanden.
 
+0.02 (23.12.2026)
+-----------------
+- Einstellungsfenster (Symbol Horde): Bildgroe, Ton, Videos, Tasten, Maustasten und
+  Port 2; die Schaltflache Play startet das Spiel (HordeGame).
+- Groere Ansicht des Landes: 320x240 und 640x480 (neben 320x200 und 640x400).
+- Ton uber Paula (SOUND=PAULA) neben AHI; im Einstellungsfenster AHI / Paula / kein Ton.
+- Port 2: CD32-Pad (Play = Pause) oder ein Joystick mit zwei Knopfen (Feuer 1 =
+  Schwert, Feuer 2 = Gegenstande, PORT2=JOY).
+- Pause (F1, P, Play auf dem CD32-Pad) mit dem Fenster Game Paused.
+- Schnelleres Zeichnen des Landes.
+- Das Titelbild wird wie im Original auf- und abgeblendet, die Demo startet nach 10 s;
+  die Kampfmusik wartet auf das Horn.
+
 0.01 (22.12.2026)
 -----------------
 - Erste Version: das ganze Spiel vom Vorspann bis zum Sieg - funf Lander, die

@@ -20,5 +20,9 @@ void campaign_next_land(void);
 void campaign_enter(void);
 /* the video of a lost game, or NULL (game_main after land_run) */
 const char *campaign_fail_video(void);
+/* the word "dolldoor": the land won at once */
+void campaign_land_won(void);
+/* the word "rollout": every video (0x1AAC8) instead of the one of the lost game; 0 = none */
+int campaign_all_videos(void);
 
 #endif

@@ -1,6 +1,7 @@
 /* AmiHorde, Amiga (AmigaOS 3.x, RTG 8-bit): the game from its title screen (New game,
    Load game, Quit; 10 s without input plays the demo), like the PC host build.
    Horde [DATA=dir] [DEMO=n] [STEPS=n] [SHOT=file.bmp] [SCALE=1|2|3] [STATS]
+         [SCREEN=320x240|640x480] [NODIRECT] [BENCH=n]
          [NEW=land SEED=n PLACE=n BOT NOLOSE] [LOAD=n] [SAVEDIR=dir]
    DATA must hold HORDE.PKG and HORDE.EXE from the CD (default PROGDIR:data).
    DEMO=n, NEW=n and LOAD=n (tests) skip the title. In a game: F2 the saved games screen,
@@ -12,10 +13,21 @@
    LOAD=n: the saved game of slot n (0-9); SAVEDIR=dir where the sg*.* files are
    (default PROGDIR:).
    The mouse plays too (left button 1, right button 2); NOMOUSE leaves it out.
-   Sound through AHI (the mode set in the AHI prefs, unit 0); NOSOUND leaves it out.
+   Sound through AHI (the mode set in the AHI prefs, unit 0), or SOUND=PAULA: mixed by the
+   game, 8-bit about 22 kHz on two Paula channels (audio.device); NOSOUND leaves it out.
    MUSIC=dir: the CD music as trackNN.raw made by tools/make_music.py (default
    PROGDIR:music); NOMUSIC leaves it out.
-   Keys: Esc quit at the title (Ctrl-C always), P pause, D next demo segment (DEMO=n). */
+   SCREEN=320x240 / 640x480: a screen of that size with a bigger land view, 1:1 (the
+   title, map, tax collector, shop, saved games and videos stay 320 x 200 in the middle,
+   doubled at 640x480). NODIRECT: frames through WriteChunkyPixels, not straight into the
+   Picasso96 screen bitmap. BENCH=n (test): see bench().
+   Keys: Esc quit at the title (Ctrl-C always), F1 / P / CD32 Play the game's pause (with
+   DEMO=n P stops the program and D shows the next demo segment).
+   The launcher (src/platform/amiga/launcher.c) starts the game with KEYS=u,d,l,r,b1,b2,p
+   (hex raw key codes), MOUSEBTN=b1,b2,p (0 none, 1 left, 2 right, 3 middle mouse button)
+   LOG=file (errors to that file) and PORT2=JOY (port 2 read as a two-button joystick:
+   fire 1 button 1, fire 2 button 2; without it lowlevel.library senses the CD32 pad, whose
+   Play is the pause and whose other extra buttons do nothing). */
 #include <proto/icon.h>
 #include <workbench/workbench.h>
 #include <workbench/startup.h>
@@ -37,8 +49,12 @@
 #include <proto/dos.h>
 #include <proto/timer.h>
 #include <proto/lowlevel.h>
+#include <proto/Picasso96.h>
+#include <libraries/Picasso96.h>
 #include <libraries/lowlevel.h>
 #include <devices/ahi.h>
+#include <devices/audio.h>
+#include <graphics/gfxbase.h>
 #include <proto/ahi.h>
 
 #include <stdio.h>
@@ -61,6 +77,7 @@
 #include "../../core/world.h"
 #include "../../core/menu.h"
 #include "../../core/msgbox.h"
+#include "../../core/pause.h"
 #include "../../core/newgame.h"
 #include "../../core/le.h"
 #include "../../core/tax.h"
@@ -191,6 +208,13 @@ static void mus_play(int track, int loop)
     AHI_SetSound(MUS_CH, SND_BANKS, 0, 0, ahi_ctrl, AHISF_IMM);
 }
 
+/* the game's pause: the music silent, then on from where it was */
+static void mus_pause(int on)
+{
+    if (mus_on && !mus_video)
+        AHI_SetVol(MUS_CH, on ? 0 : 0x8000, 0x8000, ahi_ctrl, AHISF_IMM);
+}
+
 /* the sound of a video on the music channel, from its first frame to its end */
 static void mus_video_poll(void)
 {
@@ -236,6 +260,7 @@ static void mus_open(void)
         }
     }
     g_music_hw = mus_play;
+    g_music_pause = mus_pause;
 }
 
 static void ahi_play(int ch, int bank, uint32_t offset, uint32_t len, unsigned rate,
@@ -275,6 +300,7 @@ static void sound_close(void)
     int b;
     g_snd_hw = 0;
     g_music_hw = 0;
+    g_music_pause = 0;
     if (ahi_ctrl) {
         mus_stop();
         AHI_ControlAudio(ahi_ctrl, AHIC_Play, FALSE, TAG_DONE);
@@ -321,6 +347,260 @@ static void sound_open(int music)
         mus_open();
 }
 
+/* ---- sound: Paula (SOUND=PAULA) through audio.device: the game mixes its four channels
+   (snd_mix, as the PC build) with the music or a video's sound into one 8-bit stream that
+   plays on a left and a right channel at once; buffers in Chip RAM, refilled from the
+   main loop as they end (PA_NBUF of PA_LEN samples, about 0.12 s ahead). Levels as the AHI
+   mix: an effect at 1/2, the music at 1/4 (paused: 0), a video's sound at 1/2. ---- */
+#define PA_NBUF 5
+#define PA_LEN 512
+#define PA_MUSBUF 8192
+static int paula;                       /* SOUND=PAULA is open */
+static struct MsgPort *pa_port;
+static struct IOAudio *pa_alloc;        /* the open / allocation request */
+static struct IOAudio pa_io[PA_NBUF][2];
+static int8_t *pa_buf[PA_NBUF];         /* Chip RAM */
+static int pa_busy[PA_NBUF];            /* writes of this buffer not back yet (0-2) */
+static UBYTE pa_out[PA_NBUF][2];        /* this write is out (not taken back by GetMsg):
+                                           only those may be aborted and waited for, a
+                                           WaitIO of one already taken unlinks it again */
+static ULONG pa_chan[2];                /* the channel bits: left, right */
+static UWORD pa_period;
+static unsigned pa_rate;
+static int16_t pa_mix[PA_LEN], pa_mus[PA_LEN];
+static int16_t *pa_musbuf;              /* music read ahead from the file */
+static int pa_mus_n, pa_mus_pos, pa_mus_mute, pa_started;
+
+/* n samples of the music / the video's sound at pa_rate (0 when none) */
+static int pa_music(int16_t *out, int n)
+{
+    int got = 0;
+    if (mus_video)
+        return video_audio(out, n, pa_rate);
+    if (!mus_on || !mus_file)
+        return 0;
+    while (got < n) {
+        if (pa_mus_pos >= pa_mus_n) {
+            LONG r = Read(mus_file, pa_musbuf, PA_MUSBUF * 2);
+            if (r <= 0 && mus_loop) {
+                Seek(mus_file, 0, OFFSET_BEGINNING);
+                r = Read(mus_file, pa_musbuf, PA_MUSBUF * 2);
+            }
+            if (r <= 1) {               /* the end (not looping) or an error */
+                mus_on = 0;
+                break;
+            }
+            pa_mus_n = (int)(r / 2);
+            pa_mus_pos = 0;
+        }
+        while (got < n && pa_mus_pos < pa_mus_n)
+            out[got++] = pa_musbuf[pa_mus_pos++];
+    }
+    return got;
+}
+
+static void pa_fill(int b)
+{
+    int i, m = pa_music(pa_mus, PA_LEN);
+    int8_t *d = pa_buf[b];
+    snd_mix(pa_mix, PA_LEN, pa_rate);  /* an effect channel adds sample * 64 */
+    if (pa_mus_mute && !mus_video)
+        m = 0;
+    for (i = 0; i < PA_LEN; i++) {
+        int32_t v = (int32_t)pa_mix[i] * 2;
+        if (i < m)
+            v += mus_video ? pa_mus[i] / 2 : pa_mus[i] / 4;
+        v >>= 8;
+        d[i] = (int8_t)(v > 127 ? 127 : v < -128 ? -128 : v);
+    }
+}
+
+/* the device's BeginIO vector (LVO -30), without amiga.lib */
+static void pa_begin_io(struct IORequest *io)
+{
+    register struct IORequest *a1 __asm("a1") = io;
+    register struct Device *a6 __asm("a6") = io->io_Device;
+    __asm volatile ("jsr -30(%%a6)" : "+r" (a1), "+r" (a6) : : "d0", "d1", "a0", "cc", "memory");
+}
+
+static void pa_write(int b)
+{
+    int c;
+    for (c = 0; c < 2; c++) {
+        struct IOAudio *io = &pa_io[b][c];
+        *io = *pa_alloc;
+        io->ioa_Request.io_Message.mn_ReplyPort = pa_port;
+        io->ioa_Request.io_Unit = (struct Unit *)pa_chan[c];
+        io->ioa_Request.io_Command = CMD_WRITE;
+        io->ioa_Request.io_Flags = ADIOF_PERVOL;
+        io->ioa_Data = (UBYTE *)pa_buf[b];
+        io->ioa_Length = PA_LEN;
+        io->ioa_Period = pa_period;
+        io->ioa_Volume = 64;
+        io->ioa_Cycles = 1;
+        pa_out[b][c] = 1;
+        pa_begin_io((struct IORequest *)io);
+    }
+    pa_busy[b] = 2;
+}
+
+/* both channels stopped, every buffer queued, then started together (they stay in step:
+   the same lengths and period) */
+static void pa_cmd(UWORD cmd)
+{
+    struct IOAudio io = *pa_alloc;
+    io.ioa_Request.io_Message.mn_ReplyPort = pa_port;
+    io.ioa_Request.io_Unit = (struct Unit *)(pa_chan[0] | pa_chan[1]);
+    io.ioa_Request.io_Command = cmd;
+    io.ioa_Request.io_Flags = 0;
+    DoIO((struct IORequest *)&io);
+}
+
+/* main loop: the buffers whose writes came back are filled and queued again */
+static void pa_poll(void)
+{
+    struct IOAudio *io;
+    int b, any = 0;
+    if (!paula)
+        return;
+    while ((io = (struct IOAudio *)GetMsg(pa_port)))
+        for (b = 0; b < PA_NBUF; b++)
+            if (io == &pa_io[b][0] || io == &pa_io[b][1]) {
+                pa_out[b][io == &pa_io[b][1]] = 0;
+                pa_busy[b]--;
+            }
+    for (b = 0; b < PA_NBUF; b++)
+        if (pa_busy[b])
+            any = 1;
+    if (!any && pa_started) {           /* every buffer ran out: start in step again */
+        pa_cmd(CMD_STOP);
+        for (b = 0; b < PA_NBUF; b++) {
+            pa_fill(b);
+            pa_write(b);
+        }
+        pa_cmd(CMD_START);
+        return;
+    }
+    for (b = 0; b < PA_NBUF; b++)
+        if (!pa_busy[b]) {
+            pa_fill(b);
+            pa_write(b);
+        }
+}
+
+static void pa_mus_stop(void)
+{
+    mus_video = 0;
+    mus_on = 0;
+    if (mus_file) {
+        Close(mus_file);
+        mus_file = 0;
+    }
+}
+
+static void pa_mus_play(int track, int loop)
+{
+    char path[300];
+    pa_mus_stop();
+    if (!track)
+        return;
+    snprintf(path, sizeof path, "%s/track%02d.raw", music_dir, track);
+    if (!(mus_file = Open((STRPTR)path, MODE_OLDFILE)))
+        return;
+    mus_loop = loop;
+    pa_mus_n = pa_mus_pos = 0;
+    mus_on = 1;
+}
+
+static void pa_mus_pause(int on)
+{
+    pa_mus_mute = on;
+}
+
+/* a video's sound from its first frame to its end (as mus_video_poll for AHI) */
+static void pa_video_poll(void)
+{
+    if (g_video_playing && !mus_video) {
+        pa_mus_stop();
+        mus_video = 1;
+    } else if (!g_video_playing && mus_video)
+        mus_video = 0;
+}
+
+static void paula_close(void)
+{
+    int b, c;
+    if (paula) {
+        /* the queued writes play to their end (at most PA_NBUF x PA_LEN samples, about
+           0.12 s) rather than AbortIO: one exit of 5 hung after aborting them (WinUAE) */
+        for (b = 0; b < PA_NBUF; b++)
+            for (c = 0; c < 2; c++)
+                if (pa_out[b][c]) {
+                    WaitIO((struct IORequest *)&pa_io[b][c]);
+                    pa_out[b][c] = 0;
+                }
+        memset(pa_busy, 0, sizeof pa_busy);
+        paula = 0;
+        pa_mus_stop();
+        g_music_hw = 0;
+        g_music_pause = 0;
+    }
+    if (pa_alloc) {
+        if (pa_alloc->ioa_Request.io_Device)
+            CloseDevice((struct IORequest *)pa_alloc);
+        DeleteIORequest((struct IORequest *)pa_alloc);
+        pa_alloc = NULL;
+    }
+    for (b = 0; b < PA_NBUF; b++)
+        if (pa_buf[b]) { FreeMem(pa_buf[b], PA_LEN); pa_buf[b] = NULL; }
+    if (pa_musbuf) { FreeVec(pa_musbuf); pa_musbuf = NULL; }
+    if (pa_port) { DeleteMsgPort(pa_port); pa_port = NULL; }
+}
+
+static void paula_open(int music)
+{
+    static UBYTE pairs[4] = { 3, 5, 10, 12 };   /* a left (0, 3) and a right (1, 2) channel */
+    ULONG clock = (GfxBase->DisplayFlags & PAL) ? 3546895UL : 3579545UL;
+    int b;
+    pa_port = CreateMsgPort();
+    pa_alloc = pa_port ? (struct IOAudio *)CreateIORequest(pa_port, sizeof(struct IOAudio)) : NULL;
+    if (!pa_alloc)
+        goto fail;
+    for (b = 0; b < PA_NBUF; b++)
+        if (!(pa_buf[b] = AllocMem(PA_LEN, MEMF_CHIP | MEMF_CLEAR)))
+            goto fail;
+    if (music && !(pa_musbuf = AllocVec(PA_MUSBUF * 2, MEMF_PUBLIC)))
+        music = 0;
+    pa_alloc->ioa_Request.io_Message.mn_Node.ln_Pri = 0;
+    pa_alloc->ioa_Data = pairs;
+    pa_alloc->ioa_Length = sizeof pairs;
+    if (OpenDevice((STRPTR)AUDIONAME, 0, (struct IORequest *)pa_alloc, 0)) {
+        pa_alloc->ioa_Request.io_Device = NULL;
+        goto fail;
+    }
+    b = (int)(ULONG)pa_alloc->ioa_Request.io_Unit;
+    pa_chan[0] = b & 9;                 /* channel 0 or 3 */
+    pa_chan[1] = b & 6;                 /* channel 1 or 2 */
+    pa_period = (UWORD)((clock + 22049) / 22050);   /* rounded up: not above 22 050 Hz */
+    pa_rate = (unsigned)(clock / pa_period);
+    paula = 1;
+    g_snd_hw = 0;                       /* the game mixes (snd_mix) */
+    if (music) {
+        g_music_hw = pa_mus_play;
+        g_music_pause = pa_mus_pause;
+    }
+    pa_cmd(CMD_STOP);
+    for (b = 0; b < PA_NBUF; b++) {
+        pa_fill(b);
+        pa_write(b);
+    }
+    pa_cmd(CMD_START);
+    pa_started = 1;
+    return;
+fail:
+    paula_close();
+}
+
 static int new_land = -1, bot, nomouse;
 
 /* the game from the title (no DEMO / NEW / LOAD): what runs now */
@@ -343,6 +623,14 @@ int sys_list_dir(const char *dir, char names[][SYS_NAME], int max)
     return n;
 }
 static uint8_t keys[0x80];          /* raw keys held (new game) */
+/* KEYS=: raw key codes of up, down, left, right, button 1, button 2, pause (the launcher);
+   F1 pauses too */
+static uint8_t kmap[7] = { 0x4C, 0x4D, 0x4F, 0x4E, 0x31, 0x32, 0x19 };
+/* MOUSEBTN=: the mouse button of button 1, button 2, pause: 0 none, 1 left, 2 right,
+   3 middle */
+static uint8_t mmap[3] = { 1, 2, 0 };
+/* PORT2=JOY: port 2 set to a joystick (lowlevel SJA_TYPE_JOYSTK), back to sensing at the end */
+static int port2_joy, port2_set;
 
 static struct MsgPort *timer_port;
 static struct timerequest *timer_io;
@@ -350,8 +638,14 @@ static int timer_open;
 static ULONG eclock_freq;
 static struct Screen *scr;
 static struct Window *win;
-static uint8_t screen[SCR_W * SCR_H];
+static uint8_t screen[640 * 480] __attribute__((aligned(16)));
+static int cur_w = SCR_W, cur_h = SCR_H;    /* what screen holds: the land view or 320 x 200 */
+static int disp_w, disp_h;              /* the picture: 320 x 200 x SCALE or SCREEN=WxH */
+static int cur_f = 1;                   /* factor of the frame on the screen (set by layout) */
+static int lay_w, lay_h;                /* frame size of the last layout */
 static uint8_t *big;                    /* scaled copy for WriteChunkyPixels */
+struct Library *P96Base;
+static int direct;                      /* frames written into the screen bitmap (NODIRECT: off) */
 static int scale = 2, ox, oy;
 static uint8_t shown_pal[256][3];
 static int pal_valid;
@@ -365,18 +659,24 @@ static int cur_seg;
    Intuition pointer is hidden, the game draws its own */
 static int mouse_dx, mouse_dy, mouse_rx, mouse_ry;
 static unsigned mouse_b;
+static unsigned mouse_phys;             /* held: bit 0 left, 1 right, 2 middle */
 static UWORD *blank_pointer;
 
 static void cleanup(void)
 {
+    paula_close();
     sound_close();
     if (LowLevelBase) {
+        if (port2_set)
+            SetJoyPortAttrs(1, SJA_Type, SJA_TYPE_AUTOSENSE, TAG_END);
+        port2_set = 0;
         CloseLibrary(LowLevelBase);
         LowLevelBase = NULL;
     }
     if (win) { if (blank_pointer) ClearPointer(win); CloseWindow(win); win = NULL; }
     if (blank_pointer) { FreeMem(blank_pointer, 12); blank_pointer = NULL; }
     if (scr) { CloseScreen(scr); scr = NULL; }
+    if (P96Base) { CloseLibrary(P96Base); P96Base = NULL; }
     if (big) { FreeVec(big); big = NULL; }
     if (timer_open) { CloseDevice((struct IORequest *)timer_io); timer_open = 0; }
     if (timer_io) { DeleteIORequest((struct IORequest *)timer_io); timer_io = NULL; }
@@ -466,6 +766,7 @@ static int show_segment(int n, uint32_t now)
 static int demo_step(uint32_t now)
 {
     uint32_t w;
+    g_wait_horn = 0;
     if (demo_pos + 4 > (long)demo_size)
         return -1;
     w = (uint32_t)demo[demo_pos] | (uint32_t)demo[demo_pos + 1] << 8 |
@@ -484,9 +785,11 @@ static int demo_step(uint32_t now)
    the mouse is fed */
 static uint32_t input_word(void)
 {
-    int dx = keys[0x4E] - keys[0x4F], dy = keys[0x4D] - keys[0x4C];
+    int dx = keys[kmap[3]] - keys[kmap[2]], dy = keys[kmap[1]] - keys[kmap[0]];
     uint32_t w;
-    int b1 = keys[0x31], b2 = keys[0x32];
+    int b1 = keys[kmap[4]], b2 = keys[kmap[5]], pause = keys[0x50] || keys[kmap[6]];   /* F1 */
+    if (!nomouse && mmap[2] && (mouse_phys & 1u << (mmap[2] - 1)))
+        pause = 1;
     if (LowLevelBase) {
         ULONG j = ReadJoyPort(1);
         if ((j & JP_TYPE_MASK) == JP_TYPE_JOYSTK || (j & JP_TYPE_MASK) == JP_TYPE_GAMECTLR) {
@@ -496,8 +799,10 @@ static uint32_t input_word(void)
             if (j & JPF_JOY_UP) dy = -1;
             if (j & JPF_BUTTON_RED) b1 = 1;
             if (j & JPF_BUTTON_BLUE) b2 = 1;
+            if ((j & JPF_BUTTON_PLAY) && !port2_joy) pause = 1;
         }
     }
+    pause_key(pause);
     w = (uint32_t)(uint8_t)(int8_t)dx | (uint32_t)(uint8_t)(int8_t)dy << 8;
     if (b1)
         w |= 0x80000u;
@@ -509,9 +814,9 @@ static uint32_t input_word(void)
         mouse_rx += mouse_dx;
         mouse_ry += mouse_dy;
         mouse_dx = mouse_dy = 0;
-        mouse_feed(mouse_rx / scale, mouse_ry / scale, mouse_b);
-        mouse_rx %= scale;
-        mouse_ry %= scale;
+        mouse_feed(mouse_rx / cur_f, mouse_ry / cur_f, mouse_b);
+        mouse_rx %= cur_f;
+        mouse_ry %= cur_f;
     }
     return w;
 }
@@ -529,6 +834,7 @@ static unsigned cur_land = 0xFFFF;
 
 static void title_back(void)
 {
+    pause_reset();                      /* Esc in the pause */
     flow = FL_TITLE;
     title_open();
     pal_valid = 0;
@@ -550,6 +856,8 @@ static void land_left(void)
 {
     const char *v = campaign_fail_video();
     title_back();
+    if (campaign_all_videos())
+        return;
     if (v)
         video_play(v, NULL, 0);
 }
@@ -599,6 +907,7 @@ static int flow_step(uint32_t now)
     default:
         if (!w && bot)
             w = newgame_bot();
+        g_wait_horn = 1;
         game_step(w);
         if (g.land != cur_land) {       /* the next land: its colours */
             cur_land = g.land;
@@ -633,6 +942,7 @@ static int next_step(uint32_t now)
         return flow_step(now);
     if (new_land < 0)
         return demo_step(now);
+    g_wait_horn = 1;               /* live play: the fight's music waits for the horn */
     live_step();
     if (g.land != cur_land) {           /* the next land: its colours */
         cur_land = g.land;
@@ -648,9 +958,11 @@ static void render_world(void)
     Frame f;
     int px, py;
     uint32_t part;
-    memset(screen, 0, sizeof(screen));
-    surf_init(&s, screen, SCR_W, SCR_H, SCR_W);
+    cur_w = VIEW_W;
+    cur_h = VIEW_H;
+    surf_init(&s, screen, cur_w, cur_h, cur_w);
     if (g.flags & 1) {
+        memset(screen, 0, (size_t)cur_w * cur_h);
         terrain_draw_overview(&s, g.cam_x, g.cam_y);
         objects_draw_overview(&s, g.cam_x, g.cam_y);
         if (pointer_part(&px, &py, &part) && anim_frame(part, &f))
@@ -664,16 +976,26 @@ static void render_world(void)
 }
 
 /* the last frame of the land loop, kept under the season report */
-static uint8_t frozen[SCR_W * SCR_H];
+static uint8_t frozen[640 * 480];
 static void freeze_frame(void)
 {
     render_world();
     memcpy(frozen, screen, sizeof(frozen));
 }
 
+/* the 320 x 200 middle of the land view (message boxes, season report) */
+static void view_middle(Surface *s)
+{
+    Surface v;
+    surf_init(&v, screen, cur_w, cur_h, cur_w);
+    surf_sub(s, &v, (cur_w - SCR_W) / 2, (cur_h - SCR_H) / 2, SCR_W, SCR_H);
+}
+
 static void render(void)
 {
     Surface s;
+    cur_w = SCR_W;
+    cur_h = SCR_H;
     if (g_video) {
         video_draw(screen);
         return;
@@ -697,14 +1019,16 @@ static void render(void)
     }
     if (!g_report) {
         render_world();
-        if (g_msgbox) {
-            surf_init(&s, screen, SCR_W, SCR_H, SCR_W);
+        if (g_msgbox || g_paused) {
+            view_middle(&s);
             msg_draw(&s);
         }
         return;
     }
     memcpy(screen, frozen, sizeof(screen));
-    surf_init(&s, screen, SCR_W, SCR_H, SCR_W);
+    cur_w = VIEW_W;
+    cur_h = VIEW_H;
+    view_middle(&s);
     season_report_draw(&s);
 }
 
@@ -720,13 +1044,13 @@ static int save_bmp(const char *path)
         return -1;
     memset(h, 0, sizeof(h));
     h[0] = 'B'; h[1] = 'M';
-    put_le32(h + 2, sizeof(h) + SCR_W * SCR_H);
+    put_le32(h + 2, sizeof(h) + cur_w * cur_h);
     put_le32(h + 10, sizeof(h));
     put_le32(h + 14, 40);
-    put_le32(h + 18, SCR_W);
-    put_le32(h + 22, SCR_H);
+    put_le32(h + 18, cur_w);
+    put_le32(h + 22, cur_h);
     h[26] = 1; h[28] = 8;
-    put_le32(h + 34, SCR_W * SCR_H);
+    put_le32(h + 34, cur_w * cur_h);
     put_le32(h + 46, 256);
     for (i = 0; i < 256; i++) {
         h[54 + 4 * i] = ga.palette[i][2];
@@ -734,8 +1058,8 @@ static int save_bmp(const char *path)
         h[54 + 4 * i + 2] = ga.palette[i][0];
     }
     fwrite(h, 1, sizeof(h), f);
-    for (i = SCR_H - 1; i >= 0; i--)
-        fwrite(screen + i * SCR_W, 1, SCR_W, f);
+    for (i = cur_h - 1; i >= 0; i--)
+        fwrite(screen + i * cur_w, 1, cur_w, f);
     fclose(f);
     return 0;
 }
@@ -744,13 +1068,20 @@ static int open_display(void)
 {
     ULONG id;
     int w, h;
-    id = BestModeID(BIDTAG_NominalWidth, SCR_W * scale, BIDTAG_NominalHeight, SCR_H * scale,
+    if (VIEW_W == SCR_W && VIEW_H == SCR_H) {
+        disp_w = SCR_W * scale;
+        disp_h = SCR_H * scale;
+    } else {
+        disp_w = VIEW_W;
+        disp_h = VIEW_H;
+    }
+    id = BestModeID(BIDTAG_NominalWidth, disp_w, BIDTAG_NominalHeight, disp_h,
                     BIDTAG_Depth, 8, TAG_DONE);
     if (id == INVALID_ID) {
-        err("no 8-bit screen mode for %dx%d\n", SCR_W * scale, SCR_H * scale);
+        err("no 8-bit screen mode for %dx%d\n", disp_w, disp_h);
         return -1;
     }
-    scr = OpenScreenTags(NULL, SA_DisplayID, id, SA_Width, SCR_W * scale, SA_Height, SCR_H * scale,
+    scr = OpenScreenTags(NULL, SA_DisplayID, id, SA_Width, disp_w, SA_Height, disp_h,
                          SA_Depth, 8, SA_Quiet, TRUE, SA_ShowTitle, FALSE,
                          SA_Type, CUSTOMSCREEN, SA_Title, (ULONG)"AmiHorde", TAG_DONE);
     if (!scr) {
@@ -758,10 +1089,16 @@ static int open_display(void)
         return -1;
     }
     w = scr->Width; h = scr->Height;
-    while (scale > 1 && (SCR_W * scale > w || SCR_H * scale > h))
-        scale--;
-    ox = (w - SCR_W * scale) / 2;
-    oy = (h - SCR_H * scale) / 2;
+    if (disp_w > w || disp_h > h) {
+        if (VIEW_W != SCR_W || VIEW_H != SCR_H) {
+            err("the screen mode is smaller than %dx%d\n", disp_w, disp_h);
+            return -1;
+        }
+        while (scale > 1 && (SCR_W * scale > w || SCR_H * scale > h))
+            scale--;
+        disp_w = SCR_W * scale;
+        disp_h = SCR_H * scale;
+    }
     win = OpenWindowTags(NULL, WA_CustomScreen, (ULONG)scr, WA_Left, 0, WA_Top, 0,
                          WA_Width, w, WA_Height, h, WA_Borderless, TRUE, WA_Backdrop, TRUE,
                          WA_Activate, TRUE, WA_RMBTrap, TRUE, WA_ReportMouse, TRUE,
@@ -776,11 +1113,12 @@ static int open_display(void)
     blank_pointer = (UWORD *)AllocMem(12, MEMF_CHIP | MEMF_CLEAR);
     if (blank_pointer)
         SetPointer(win, blank_pointer, 1, 16, 0, 0);
-    if (scale > 1) {
-        big = AllocVec(SCR_W * scale * SCR_H * scale, MEMF_ANY);
-        if (!big)
-            return -1;
-    }
+    if (direct)
+        P96Base = OpenLibrary("Picasso96API.library", 2);
+    direct = P96Base != NULL;
+    big = AllocVec((ULONG)disp_w * disp_h, MEMF_ANY);
+    if (!big)
+        return -1;
     return 0;
 }
 
@@ -802,37 +1140,180 @@ static void show_palette(void)
     pal_valid = 1;
 }
 
-static void show_frame(void)
+/* Picasso96 8-bit (CLUT) screen bitmap: the frame goes straight into the card's memory,
+   only written, in longs, rows doubled on the way (WarpBench: about 55 MB/s, like
+   MOVE16; no copy in Fast RAM and no WriteChunkyPixels). 0 = not possible here. */
+/* factor and place of the frame (cur_w x cur_h) on the screen; a new layout clears the
+   screen (bars around a smaller picture) */
+static void layout(void)
 {
-    int y, x, k;
-    if (scale == 1) {
-        WriteChunkyPixels(win->RPort, ox, oy, ox + SCR_W - 1, oy + SCR_H - 1, screen, SCR_W);
-        return;
+    int f = disp_w / cur_w < disp_h / cur_h ? disp_w / cur_w : disp_h / cur_h;
+    cur_f = f < 1 ? 1 : f > 3 ? 3 : f;
+    ox = ((scr->Width - cur_w * cur_f) / 2) & ~3;
+    oy = (scr->Height - cur_h * cur_f) / 2;
+    if (cur_w != lay_w || cur_h != lay_h) {
+        lay_w = cur_w;
+        lay_h = cur_h;
+        SetRast(&scr->RastPort, 0);
     }
-    for (y = 0; y < SCR_H; y++) {
-        const uint8_t *s = screen + y * SCR_W;
-        uint8_t *d = big + y * scale * SCR_W * scale;
-        if (scale == 2) {
-            uint16_t *d2 = (uint16_t *)d;
-            for (x = 0; x < SCR_W; x++)
-                d2[x] = (uint16_t)(s[x] << 8 | s[x]);
-        } else
-            for (x = 0; x < SCR_W; x++)
-                for (k = 0; k < scale; k++)
-                    d[x * scale + k] = s[x];
-        for (k = 1; k < scale; k++)
-            memcpy(d + k * SCR_W * scale, d, SCR_W * scale);
-    }
-    WriteChunkyPixels(win->RPort, ox, oy, ox + SCR_W * scale - 1, oy + SCR_H * scale - 1,
-                      big, SCR_W * scale);
 }
 
-/* errors: on the Shell's stderr; from the Workbench (no console wanted) to RAM:Horde.log */
+static int write_direct(void)
+{
+    struct BitMap *bm = scr->RastPort.BitMap;
+    struct RenderInfo ri;
+    LONG lock;
+    int y, x, n = cur_w / 4;
+    if (cur_f > 2)
+        return 0;
+    lock = p96LockBitMap(bm, (UBYTE *)&ri, sizeof ri);
+    if (!lock)
+        return 0;
+    if (ri.RGBFormat != RGBFB_CLUT || !ri.Memory || (ri.BytesPerRow & 3) ||
+        ri.BytesPerRow < ox + cur_w * cur_f) {
+        p96UnlockBitMap(bm, lock);
+        return 0;
+    }
+    for (y = 0; y < cur_h; y++) {
+        const uint32_t *s = (const uint32_t *)(screen + y * cur_w);
+        uint8_t *row = (uint8_t *)ri.Memory + (oy + y * cur_f) * (LONG)ri.BytesPerRow + ox;
+        volatile uint32_t *d0 = (volatile uint32_t *)row;
+        if (cur_f == 1) {
+            for (x = 0; x < n; x++)
+                d0[x] = s[x];
+        } else {
+            volatile uint32_t *d1 = (volatile uint32_t *)(row + ri.BytesPerRow);
+            for (x = 0; x < n; x++) {           /* big endian: pixels a b c d */
+                uint32_t v = s[x];
+                uint32_t hi = (v & 0xFF000000u) | (v >> 8 & 0x00FFFF00u) | (v >> 16 & 0xFF);
+                uint32_t lo = (v << 16 & 0xFF000000u) | (v << 8 & 0x00FFFF00u) | (v & 0xFF);
+                d0[2 * x] = hi;
+                d0[2 * x + 1] = lo;
+                d1[2 * x] = hi;
+                d1[2 * x + 1] = lo;
+            }
+        }
+    }
+    p96UnlockBitMap(bm, lock);
+    return 1;
+}
+
+static void scale_frame(void)
+{
+    int y, x, k, f = cur_f, w = cur_w * cur_f;
+    if (f == 1 || direct)
+        return;
+    for (y = 0; y < cur_h; y++) {
+        const uint8_t *s = screen + y * cur_w;
+        uint8_t *d = big + y * f * w;
+        if (f == 2) {
+            uint16_t *d2 = (uint16_t *)d;
+            for (x = 0; x < cur_w; x++)
+                d2[x] = (uint16_t)(s[x] << 8 | s[x]);
+        } else
+            for (x = 0; x < cur_w; x++)
+                for (k = 0; k < f; k++)
+                    d[x * f + k] = s[x];
+        for (k = 1; k < f; k++)
+            memcpy(d + k * w, d, w);
+    }
+}
+
+static void write_frame(void)
+{
+    if (direct) {
+        if (write_direct())
+            return;
+        direct = 0;                     /* not this screen: the system's way from now on */
+        scale_frame();
+    }
+    WriteChunkyPixels(win->RPort, ox, oy, ox + cur_w * cur_f - 1, oy + cur_h * cur_f - 1,
+                      cur_f == 1 ? screen : big, cur_w * cur_f);
+}
+
+static void show_frame(void)
+{
+    layout();
+    scale_frame();
+    write_frame();
+}
+
+/* BENCH=n (test, with NEW or LOAD, best with BOT): n steps without waiting, every one drawn
+   and shown; every 500 steps and at the end the mean time per step of the logic, the
+   drawing, the scaling and WriteChunkyPixels (ms), the slowest step and the objects */
+static uint32_t eclk(void)
+{
+    struct EClockVal ev;
+    ReadEClock(&ev);
+    return ev.ev_lo;
+}
+
+static void bench_line(long from, long n, const uint32_t t[4], uint32_t worst, int objs)
+{
+    char line[160];
+    int i;
+    unsigned long us[4], khz = eclock_freq / 1000, w = worst * 1000UL / khz;  /* no FPU */
+    for (i = 0; i < 4; i++)
+        us[i] = n ? t[i] / n * 1000UL / khz : 0;
+    snprintf(line, sizeof line, "steps %5ld-%5ld land %u season %04x objects %3d: logic %lu.%02lu "
+             "draw %lu.%02lu scale %lu.%02lu write %lu.%02lu ms, worst step %lu.%02lu ms\n",
+             from, from + n - 1, g.land, g.season, objs,
+             us[0] / 1000, us[0] % 1000 / 10, us[1] / 1000, us[1] % 1000 / 10,
+             us[2] / 1000, us[2] % 1000 / 10, us[3] / 1000, us[3] % 1000 / 10,
+             w / 1000, w % 1000 / 10);
+    fputs(line, stdout);
+    fflush(stdout);
+}
+
+static int count_objects(void)
+{
+    int i, n = 0;
+    for (i = g_obj_head; i != OBJ_NONE && n < OBJ_MAX; i = g_obj[i].down)
+        n++;
+    return n;
+}
+
+static void bench(long n)
+{
+    uint32_t t[4] = {0, 0, 0, 0}, a, b, c, d, e, worst = 0, now = ticks128();
+    long i, from = 0;
+    for (i = 0; i < n; i++) {
+        if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C)
+            break;
+        a = eclk();
+        if (next_step(now))
+            break;
+        b = eclk();
+        render();
+        c = eclk();
+        layout();
+        scale_frame();
+        d = eclk();
+        show_palette();
+        write_frame();
+        e = eclk();
+        t[0] += b - a; t[1] += c - b; t[2] += d - c; t[3] += e - d;
+        if (e - a > worst)
+            worst = e - a;
+        now += g_step_wait;
+        if ((i + 1) % 500 == 0) {
+            bench_line(from, i + 1 - from, t, worst, count_objects());
+            t[0] = t[1] = t[2] = t[3] = worst = 0;
+            from = i + 1;
+        }
+    }
+    if (i > from)
+        bench_line(from, i - from, t, worst, count_objects());
+}
+
+/* errors: on the Shell's stderr; from the Workbench (no console wanted) to RAM:Horde.log;
+   LOG=file (the launcher) to that file */
 extern struct WBStartup *_WBenchMsg;
+static const char *log_file;
 static void err(const char *fmt, ...)
 {
     va_list ap;
-    FILE *f = _WBenchMsg ? fopen("RAM:Horde.log", "a") : stderr;
+    FILE *f = log_file ? fopen(log_file, "a") : _WBenchMsg ? fopen("RAM:Horde.log", "a") : stderr;
     if (!f)
         return;
     va_start(ap, fmt);
@@ -922,6 +1403,29 @@ int main(int argc, char **argv)
         last_lo = ev.ev_lo;
     }
 
+    log_file = opt(argc, argv, "LOG");
+    if ((v = opt(argc, argv, "KEYS"))) {       /* the launcher: 7 hex key codes */
+        int i;
+        for (i = 0; i < 7 && *v; i++) {
+            unsigned long c = strtoul(v, (char **)&v, 16);
+            if (c < 0x68)
+                kmap[i] = (uint8_t)c;
+            if (*v == ',')
+                v++;
+        }
+    }
+    if ((v = opt(argc, argv, "MOUSEBTN"))) {   /* the launcher: buttons of 1, 2, pause */
+        int i;
+        for (i = 0; i < 3 && *v; i++) {
+            unsigned long b = strtoul(v, (char **)&v, 10);
+            if (b <= 3)
+                mmap[i] = (uint8_t)b;
+            if (*v == ',')
+                v++;
+        }
+    }
+    if ((v = opt(argc, argv, "PORT2")))
+        port2_joy = !strcmp(v, "JOY") || !strcmp(v, "joy");
     if ((v = opt(argc, argv, "DATA")))
         dir = v;
     if ((v = opt(argc, argv, "DEMO")))
@@ -944,10 +1448,28 @@ int main(int argc, char **argv)
     if ((v = opt(argc, argv, "LOAD")) && new_land < 0)
         new_land = 0;
     stats = flag(argc, argv, "STATS");
+    if ((v = opt(argc, argv, "SCREEN"))) {     /* a bigger land view, 1:1 */
+        if (!strcmp(v, "320x240") || !strcmp(v, "320X240")) {
+            g_view_w = 320;
+            g_view_h = 240;
+        } else if (!strcmp(v, "640x480") || !strcmp(v, "640X480")) {
+            g_view_w = 640;
+            g_view_h = 480;
+        } else {
+            err("SCREEN=320x240 or SCREEN=640x480\n");
+            return 20;
+        }
+    }
+    direct = !flag(argc, argv, "NODIRECT");
     if ((v = opt(argc, argv, "MUSIC")))
         music_dir = v;
-    if (!shot && !flag(argc, argv, "NOSOUND"))
-        sound_open(!flag(argc, argv, "NOMUSIC"));
+    if (!shot && !flag(argc, argv, "NOSOUND")) {
+        v = opt(argc, argv, "SOUND");
+        if (v && (!strcmp(v, "PAULA") || !strcmp(v, "paula")))
+            paula_open(!flag(argc, argv, "NOMUSIC"));
+        else
+            sound_open(!flag(argc, argv, "NOMUSIC"));
+    }
 
     snprintf(path, sizeof(path), "%s/HORDE.EXE", dir);
     if (exe_load(path)) {
@@ -966,12 +1488,16 @@ int main(int argc, char **argv)
     g_land_exit_hook = freeze_frame;
     if (flow >= 0) {
         LowLevelBase = OpenLibrary("lowlevel.library", 40);
+        if (LowLevelBase && port2_joy)
+            port2_set = SetJoyPortAttrs(1, SJA_Type, SJA_TYPE_JOYSTK, TAG_END) != 0;
         options_load();
         title_back();
     } else if (new_land >= 0) {
         const char *sv = opt(argc, argv, "SEED"), *pv = opt(argc, argv, "PLACE");
         uint32_t seed = sv ? (uint32_t)strtoul(sv, NULL, 0) : (uint32_t)ticks128() ^ last_lo;
         LowLevelBase = OpenLibrary("lowlevel.library", 40);
+        if (LowLevelBase && port2_joy)
+            port2_set = SetJoyPortAttrs(1, SJA_Type, SJA_TYPE_JOYSTK, TAG_END) != 0;
         if (newgame_start(new_land, seed, pv ? atoi(pv) : -1)) {
             err("land %d cannot be made yet\n", new_land);
             return 20;
@@ -1010,6 +1536,10 @@ int main(int argc, char **argv)
         return 20;
     if (!novideo && (flow >= 0 || new_land >= 0))
         g_video_dir = video_dir ? video_dir : dir;
+    if ((v = opt(argc, argv, "BENCH"))) {
+        bench(atol(v));
+        return 0;
+    }
     if (flow == FL_TITLE)
         video_play("intro", NULL, 0);   /* game_main 0x10A58 */
     render();
@@ -1032,12 +1562,19 @@ int main(int argc, char **argv)
             }
             if (cl == IDCMP_MOUSEBUTTONS) {
                 switch (code) {
-                case SELECTDOWN: mouse_b |= MOUSE_B1; break;
-                case SELECTUP: mouse_b &= ~(unsigned)MOUSE_B1; break;
-                case MENUDOWN: mouse_b |= MOUSE_B2; break;
-                case MENUUP: mouse_b &= ~(unsigned)MOUSE_B2; break;
+                case SELECTDOWN: mouse_phys |= 1; break;
+                case SELECTUP: mouse_phys &= ~1u; break;
+                case MENUDOWN: mouse_phys |= 2; break;
+                case MENUUP: mouse_phys &= ~2u; break;
+                case MIDDLEDOWN: mouse_phys |= 4; break;
+                case MIDDLEUP: mouse_phys &= ~4u; break;
                 default: break;
                 }
+                mouse_b = 0;                /* MOUSEBTN= */
+                if (mmap[0] && (mouse_phys & 1u << (mmap[0] - 1)))
+                    mouse_b |= MOUSE_B1;
+                if (mmap[1] && (mouse_phys & 1u << (mmap[1] - 1)))
+                    mouse_b |= MOUSE_B2;
                 continue;
             }
             if (cl != IDCMP_RAWKEY)
@@ -1052,15 +1589,17 @@ int main(int argc, char **argv)
             }
             switch (code) {
             case 0x45: if (key_esc()) running = 0; break;       /* Esc */
-            case 0x19: paused = !paused; next_tick = ticks128(); break;   /* P */
+            case 0x19:                                           /* P: test freeze (DEMO=) */
+                if (new_land < 0 && flow < 0) { paused = !paused; next_tick = ticks128(); }
+                break;
             case 0x51: if (new_land >= 0 || flow == FL_GAME) step_open_load(); break;    /* F2 */
             case 0x52: if (new_land >= 0 || flow == FL_GAME) step_open_options(); break; /* F3 */
             case 0x12:                                           /* E */
                 if (new_land >= 0 && (g.flags & 0x40))
                     wr_le16(g.raw_extra, 0);
                 break;
-            case 0x22:                                           /* D */
-                if (new_land >= 0)
+            case 0x22:                                           /* D (DEMO=) */
+                if (new_land >= 0 || flow >= 0)
                     break;
                 if (show_segment(seg + 1, ticks128()) == 0) seg++;
                 else { seg = 0; show_segment(0, ticks128()); }
@@ -1073,6 +1612,7 @@ int main(int argc, char **argv)
         g_snd_ticks = now;
         snd_update();
         mus_poll();
+        pa_poll();
         if (!paused && g_video) {
             if (video_update(now, input_word()))
                 n = 1;
@@ -1080,6 +1620,7 @@ int main(int argc, char **argv)
                 render();
             next_tick = now;
             mus_video_poll();
+            if (paula) pa_video_poll();
         } else if (!paused) {
             while ((int32_t)(now - next_tick) >= 0 && n++ < 4) {
                 if (next_step(now)) {
@@ -1098,6 +1639,7 @@ int main(int argc, char **argv)
                 render();
         }
         mus_video_poll();
+        if (paula) pa_video_poll();
         if (!g_tax && !g_shop && !g_saves && !g_title && !g_segue && !g_video && palcycle_update(now))
             n = 1;
         show_palette();

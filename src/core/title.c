@@ -19,6 +19,7 @@
 #include "savegame.h"
 #include "le.h"
 #include "sound.h"
+#include "step.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -33,6 +34,11 @@ int g_title;
 uint32_t g_options;
 
 static int cur;                 /* frame of the lit entry: 0-2, 3 or more = none */
+/* 0x33CB4 (x, 0x40): the palette fades in from black before the input runs and out to
+   black after it, 0x40 ticks = 10 steps each; the result waits for the fade out */
+#define FADE_STEPS 10
+static uint8_t pal_to[256][3];
+static int fade_k, fade_dir, pending;
 static uint32_t prev_word, idle5;   /* idle time in ticks * 5 (6.4 ticks per step) */
 
 void options_load(void)
@@ -85,12 +91,17 @@ static void pointer_to(int x, int y)
 
 void title_open(void)
 {
-    /* blob 0 is black, blob 1 the colours faded in over 0x40 ticks (not yet: at once) */
+    /* blob 0 is black, blob 1 the colours faded in over 0x40 ticks */
     const uint8_t *l = pkg_asset(&ga.pkg, TITLE_PAL, 0), *b = l ? pkg_blob(l, 1, 0) : 0;
     int x, y, w, h;
     music_stop();
     if (b)
         assets_set_palette(b);
+    memcpy(pal_to, ga.palette, sizeof pal_to);
+    memset(ga.palette, 0, sizeof ga.palette);
+    fade_k = 0;
+    fade_dir = 1;
+    pending = TITLE_STAY;
     g.flags = (g.flags & ~OPTION_BITS) | g_options;
     cur = 0;
     prev_word = 0;                  /* the state block is cleared before the title */
@@ -112,7 +123,53 @@ static int entry_under_pointer(void)
     return ITEMS;
 }
 
+static void fade_set(void)
+{
+    int i, c;
+    for (i = 0; i < 256; i++)
+        for (c = 0; c < 3; c++)
+            ga.palette[i][c] = (uint8_t)(pal_to[i][c] * fade_k / FADE_STEPS);
+}
+
+/* the input of the title: one of TITLE_*, taken when the fade out is over */
+static int title_input(uint32_t w);
+
 int title_step(uint32_t w)
+{
+    int r;
+    /* the original counts the idle time in ticks of its clock; here a step is 1/20 s, so
+       the platform loop waits a step's ticks after each one (6 or 7, 6.4 on average) */
+    g_step_wait = (unsigned)step_ticks();
+    if (fade_dir > 0) {                 /* fading in: the input does not run yet */
+        fade_k++;
+        fade_set();
+        if (fade_k >= FADE_STEPS)
+            fade_dir = 0;
+        if (!w)
+            mouse_word(0);              /* the motion meanwhile is dropped */
+        return TITLE_STAY;
+    }
+    if (fade_dir < 0) {
+        fade_k--;
+        fade_set();
+        if (fade_k > 0)
+            return TITLE_STAY;
+        fade_dir = 0;
+        g_title = 0;
+        r = pending;
+        memcpy(ga.palette, pal_to, sizeof pal_to);  /* as before for the next screen */
+        return r;
+    }
+    r = title_input(w);
+    if (r == TITLE_STAY)
+        return r;
+    g_title = 1;                        /* still drawn while it fades out */
+    pending = r;
+    fade_dir = -1;
+    return TITLE_STAY;
+}
+
+static int title_input(uint32_t w)
 {
     uint32_t pw = prev_word;
     int mouse, was_mouse, dy;

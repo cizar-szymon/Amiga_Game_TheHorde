@@ -15,8 +15,11 @@
    -music DIR: the CD tracks as trackNN.wav (rips of the CD, 44.1 kHz) or trackNN.raw (made
    by tools/make_music.py for the Amiga: 16-bit big-endian mono, 22 050 Hz); default
    extracted/audio. -nomusic: no music.
-   Keys: P pause, N one step (paused), arrows scroll (paused), D next demo segment,
-   O objects on/off, S screenshot, Esc quit (-demo / -new). */
+   -cheat STEP WORD (test): from step STEP the pause key and the joystick enter WORD in
+   the game's pause like a player (both buttons and up with the key held, a letter per
+   press: Z o, X t, arrows l r u d), then the pause ends.
+   Keys: P or F1 the game's pause, Pause stops the program (N one step, arrows scroll),
+   D next demo segment, O objects on/off, S screenshot, Esc quit (-demo / -new). */
 #include "../../core/version.h"
 #include "../../core/video.h"
 #include <SDL.h>
@@ -35,6 +38,7 @@
 #include "../../core/landgen.h"
 #include "../../core/campaign.h"
 #include "../../core/msgbox.h"
+#include "../../core/pause.h"
 #include "../../core/sound.h"
 #include "../../core/music.h"
 #include "../../core/segue.h"
@@ -61,7 +65,9 @@
 #define SCR_W 320
 #define SCR_H 200
 
-static uint8_t screen[SCR_W * SCR_H];
+static uint8_t screen[640 * 480];
+static int cur_w = SCR_W, cur_h = SCR_H;    /* what screen holds: the land view or 320 x 200 */
+static int disp_w = SCR_W, disp_h = SCR_H;  /* -screen WxH: the window's picture */
 static uint8_t *demo;
 static uint32_t demo_size;
 static int draw_objects = 1;
@@ -170,7 +176,7 @@ static uint32_t wav_ticks, wav_done;
 static const char *music_dir = "extracted/audio";
 static int16_t *mus;
 static uint32_t mus_n, mus_rate, mus_pos, mus_frac;
-static int mus_loop, nomusic;
+static int mus_loop, nomusic, mus_paused;
 
 static void music_free(void)
 {
@@ -256,6 +262,11 @@ static void music_play(int track, int loop)
     audio_unlock();
 }
 
+static void music_pause(int on)
+{
+    mus_paused = on;
+}
+
 static void audio_cb(void *u, Uint8 *stream, int len)
 {
     int16_t *out = (int16_t *)stream;
@@ -272,7 +283,7 @@ static void audio_cb(void *u, Uint8 *stream, int len)
             out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
         }
     }
-    if (!mus_n)
+    if (!mus_n || mus_paused)
         return;
     step = (uint32_t)(((uint64_t)mus_rate << 16) / AUDIO_RATE);
     for (i = 0; i < n && mus_n; i++) {
@@ -471,6 +482,7 @@ static void print_trace(void)
 static int demo_step(void)
 {
     uint32_t w;
+    g_wait_horn = 0;
     if (demo_pos + 4 > (long)demo_size)
         return -1;
     w = (uint32_t)demo[demo_pos] | (uint32_t)demo[demo_pos + 1] << 8 |
@@ -649,6 +661,53 @@ static void land_check(void)
     cur_land = g.land;
 }
 
+/* -cheat STEP WORD: the input of the steps from STEP on; the pause key held, the word */
+static long cheat_at = -1;
+static const char *cheat_word;
+static int cheat_input(uint32_t *w)
+{
+    static long i;
+    size_t n;
+    if (cheat_at < 0 || g_step < (unsigned long)cheat_at)
+        return 0;
+    n = strlen(cheat_word);
+    *w = 0;
+    if (i > 0 && i < 3 + 2 * (long)n && !g_paused)
+        i = 0;                          /* the pause opens at the start of a pass only */
+    i++;
+    if (i == 1) {                       /* the pause opens */
+        pause_key(1);
+    } else if (i == 2) {                /* both buttons and up, the key still held */
+        *w = 0x190000u | 0xFF00u;
+    } else if (i == 3) {
+        pause_key(0);
+    } else if (i < 4 + 2 * (long)n) {   /* a letter, then nothing */
+        if (!((i - 4) & 1)) {
+            switch (cheat_word[(i - 4) / 2]) {
+            case 'o': *w = 0x80000u; break;
+            case 't': *w = 0x100000u; break;
+            case 'l': *w = 0xFFu; break;
+            case 'r': *w = 0x01u; break;
+            case 'u': *w = 0xFF00u; break;
+            case 'd': *w = 0x0100u; break;
+            }
+            if (*w)
+                *w |= 0x10000u;
+        }
+    } else if (i == 4 + 2 * (long)n) {
+        pause_key(1);                   /* the key again ends the pause */
+    } else if (i == 5 + 2 * (long)n) {
+        pause_key(0);
+    } else {
+        printf("cheat %s entered by step %lu (g_state %08lx, money %ld)\n", cheat_word, g_step,
+               (unsigned long)g.flags, (long)(int32_t)g.money);
+        cheat_at = -1;
+        return 0;
+    }
+    return 1;
+}
+
+static int waithorn;                /* -waithorn: headless runs wait for the horn like live play */
 static int live = 0;                /* the window is up: the keyboard and the mouse */
 
 /* the word of this step from the keyboard (arrows, Z button 1, X button 2) and the
@@ -661,6 +720,7 @@ static uint32_t input_word(void)
     if (!live)
         return scripted_input();
     k = SDL_GetKeyboardState(NULL);
+    pause_key(k[SDL_SCANCODE_F1] || k[SDL_SCANCODE_P]);
     dx = k[SDL_SCANCODE_RIGHT] - k[SDL_SCANCODE_LEFT];
     dy = k[SDL_SCANCODE_DOWN] - k[SDL_SCANCODE_UP];
     w = (uint32_t)(uint8_t)(int8_t)dx | (uint32_t)(uint8_t)(int8_t)dy << 8;
@@ -711,6 +771,9 @@ static int live_step(void)
         w = scripted_input();
     if (w)
         w |= 0x10000u;
+    if (live)
+        pause_key(k[SDL_SCANCODE_F1] || k[SDL_SCANCODE_P]);
+    cheat_input(&w);
     game_step(w);
     if (trace)
         print_trace();
@@ -730,6 +793,7 @@ static void scripted_keys(void)
 
 static void title_back(void)
 {
+    pause_reset();                      /* Esc in the pause */
     flow = FL_TITLE;
     title_open();
     printf("step %lu: title\n", flow_steps);
@@ -750,6 +814,8 @@ static void land_left(void)
 {
     const char *v = campaign_fail_video();
     title_back();
+    if (campaign_all_videos())
+        return;
     if (v)
         video_play(v, NULL, 0);
 }
@@ -844,8 +910,9 @@ static int flow_step(void)
         return 0;
     default:
         test_clicks();
-        if (!w && bot)
+        if (!cheat_input(&w) && !w && bot)
             w = newgame_bot();
+        g_wait_horn = live || waithorn;
         game_step(w);
         if (trace)
             print_trace();
@@ -858,12 +925,40 @@ static int flow_step(void)
     }
 }
 
+/* -saveshop LAND SLOT (test): the first shop on land LAND or later writes the game to slot
+   SLOT, like Save in the shop (a late land for measurements on the Amiga) */
+static int saveshop_land = -1, saveshop_slot;
+static void saveshop_check(void)
+{
+    if (saveshop_land >= 0 && g_shop && g.land >= saveshop_land) {
+        printf("saveshop: land %u season %u money %ld -> slot %d: %s\n", g.land, g.season,
+               (long)(int32_t)g.money, saveshop_slot, savegame_write(saveshop_slot) ? "ok" : "failed");
+        saveshop_land = -1;
+    }
+}
+
+/* headless -new / -load: one step of the scripted input */
+static int headless_step(void)
+{
+    uint32_t w;
+    test_clicks();
+    if (!cheat_input(&w))
+        w = scripted_input();
+    game_step(w);
+    if (trace)
+        print_trace();
+    land_check();
+    return g_land_quit;
+}
+
 static int next_step(void)
 {
+    saveshop_check();
     if (flow >= 0)
         return flow_step();
     if (new_land < 0)
         return demo_step();
+    g_wait_horn = live || waithorn;   /* live play: the fight's music waits for the horn */
     live_step();
     if (g_land_quit) {
         printf("game over at step %lu\n", g_step);
@@ -878,9 +973,11 @@ static void render_world(void)
     Frame f;
     int px, py;
     uint32_t part;
-    memset(screen, 0, sizeof(screen));
-    surf_init(&s, screen, SCR_W, SCR_H, SCR_W);
+    cur_w = VIEW_W;
+    cur_h = VIEW_H;
+    surf_init(&s, screen, cur_w, cur_h, cur_w);
     if (g.flags & 1) {
+        memset(screen, 0, (size_t)cur_w * cur_h);
         terrain_draw_overview(&s, g.cam_x, g.cam_y);
         if (draw_objects)
             objects_draw_overview(&s, g.cam_x, g.cam_y);
@@ -896,16 +993,26 @@ static void render_world(void)
 }
 
 /* the last frame of the land loop, kept under the season report */
-static uint8_t frozen[SCR_W * SCR_H];
+static uint8_t frozen[640 * 480];
 static void freeze_frame(void)
 {
     render_world();
     memcpy(frozen, screen, sizeof(frozen));
 }
 
+/* the 320 x 200 middle of the land view (message boxes, season report) */
+static void view_middle(Surface *s)
+{
+    Surface v;
+    surf_init(&v, screen, cur_w, cur_h, cur_w);
+    surf_sub(s, &v, (cur_w - SCR_W) / 2, (cur_h - SCR_H) / 2, SCR_W, SCR_H);
+}
+
 static void render(void)
 {
     Surface s;
+    cur_w = SCR_W;
+    cur_h = SCR_H;
     if (g_video) {
         video_draw(screen);
         return;
@@ -929,20 +1036,22 @@ static void render(void)
     }
     if (!g_report) {
         render_world();
-        if (g_msgbox) {
-            surf_init(&s, screen, SCR_W, SCR_H, SCR_W);
+        if (g_msgbox || g_paused) {
+            view_middle(&s);
             msg_draw(&s);
         }
         return;
     }
     memcpy(screen, frozen, sizeof(screen));
-    surf_init(&s, screen, SCR_W, SCR_H, SCR_W);
+    cur_w = VIEW_W;
+    cur_h = VIEW_H;
+    view_middle(&s);
     season_report_draw(&s);
 }
 
 static int save_bmp(const char *path)
 {
-    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormatFrom(screen, SCR_W, SCR_H, 8, SCR_W,
+    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormatFrom(screen, cur_w, cur_h, 8, cur_w,
                                                          SDL_PIXELFORMAT_INDEX8);
     SDL_Color cols[256];
     int i, rc;
@@ -1003,6 +1112,23 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-bot")) bot = 1;
         else if (!strcmp(argv[i], "-god")) god = 1;
         else if (!strcmp(argv[i], "-nolose")) nolose = 1;
+        else if (!strcmp(argv[i], "-groundcheck")) g_ground_check = 1;
+        else if (!strcmp(argv[i], "-waithorn")) waithorn = 1;
+        else if (!strcmp(argv[i], "-cheat") && i + 2 < argc) { cheat_at = atol(argv[++i]); cheat_word = argv[++i]; }
+        else if (!strcmp(argv[i], "-screen") && i + 1 < argc) {   /* 320x240 or 640x480 */
+            if (sscanf(argv[++i], "%dx%d", &disp_w, &disp_h) != 2 ||
+                !((disp_w == 320 && disp_h == 240) || (disp_w == 640 && disp_h == 480))) {
+                fprintf(stderr, "-screen: 320x240 or 640x480\n");
+                return 1;
+            }
+            g_view_w = disp_w;
+            g_view_h = disp_h;
+        }
+        else if (!strcmp(argv[i], "-nogroundcache")) g_ground_check = -1;
+        else if (!strcmp(argv[i], "-saveshop") && i + 2 < argc) {
+            saveshop_land = atoi(argv[++i]);
+            saveshop_slot = atoi(argv[++i]);
+        }
         else if (!strcmp(argv[i], "-input") && i + 1 < argc) {
             if (!input_load(argv[++i])) {
                 fprintf(stderr, "cannot read %s\n", argv[i]);
@@ -1063,6 +1189,7 @@ int main(int argc, char **argv)
         video_draw(screen);
         return save_bmp(shot ? shot : "vshot.bmp") ? 1 : 0;
     }
+    g_wait_horn = waithorn;
     if (load_slot >= 0 && new_land < 0)
         new_land = 0;
     if (new_land < 0 && !demo_given && !gen_test) {    /* the game: its title screen */
@@ -1105,7 +1232,10 @@ int main(int argc, char **argv)
         int last_tax = 0, last_shop = 0, last_saves = 0;
         while (steps-- > 0) {
             wav_step();
-            if (flow >= 0 ? flow_step() : new_land >= 0 ? (test_clicks(), game_step(scripted_input()), trace ? (print_trace(), 0) : 0, land_check(), g_land_quit) : demo_step())
+            saveshop_check();
+            if (g_ground_check > 0)
+                render();       /* -groundcheck: every frame */
+            if (flow >= 0 ? flow_step() : new_land >= 0 ? headless_step() : demo_step())
                 break;
             if (g_tax != last_tax) {
                 last_tax = g_tax;
@@ -1139,6 +1269,8 @@ int main(int argc, char **argv)
     }
     render();
     wav_write();
+    if (g_ground_check > 0)
+        printf("ground cache: %ld differing pixels\n", g_ground_diff);
     if (shot) {
         step_report_unsupported();
         if (flow >= 0)
@@ -1149,17 +1281,19 @@ int main(int argc, char **argv)
     if (SDL_Init(SDL_INIT_VIDEO) < 0)
         return 1;
     win = SDL_CreateWindow("AmiHorde " HORDE_VERSION, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                           SCR_W * scale, SCR_H * scale, 0);
+                           disp_w * scale, disp_h * scale, 0);
     ren = SDL_CreateRenderer(win, -1, 0);
-    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SCR_W, SCR_H);
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, disp_w, disp_h);
     win_scale = scale;
     if ((new_land >= 0 || flow >= 0) && !nomouse)  /* the game draws its own pointer */
         SDL_SetRelativeMouseMode(SDL_TRUE);
     live = 1;
     if (!nosound) {
         audio_open();
-        if (audio_dev)
+        if (audio_dev) {
             g_music_hw = music_play;
+            g_music_pause = music_pause;
+        }
     }
     g_video_audio_lock = video_lock;
     if (!novideo && (flow >= 0 || new_land >= 0))
@@ -1181,7 +1315,7 @@ int main(int argc, char **argv)
             } else if (ev.type == SDL_KEYDOWN) {
                 switch (ev.key.keysym.sym) {
                 case SDLK_ESCAPE: if (key_esc()) running = 0; break;
-                case SDLK_p: paused = !paused; next_tick = ticks128(); break;
+                case SDLK_PAUSE: paused = !paused; next_tick = ticks128(); break;
                 case SDLK_n: if (paused) { next_step(); print_trace(); } break;
                 case SDLK_LEFT: if (new_land < 0) g.cam_x -= 16; break;
                 case SDLK_RIGHT: if (new_land < 0) g.cam_x += 16; break;
@@ -1227,9 +1361,20 @@ int main(int argc, char **argv)
         if (!g_tax && !g_shop && !g_saves && !g_title && !g_segue && !g_video)
             palcycle_update(ticks128());
         SDL_LockTexture(tex, NULL, (void **)&px, &pitch);
-        for (k = 0; k < SCR_W * SCR_H; k++) {
-            const uint8_t *c = ga.palette[screen[k]];
-            px[(k / SCR_W) * (pitch / 4) + k % SCR_W] = 0xFF000000u | (c[0] << 16) | (c[1] << 8) | c[2];
+        {   /* the 320 x 200 screens are doubled in a 640-wide picture, all in the middle */
+            int f = disp_w >= cur_w * 2 && disp_h >= cur_h * 2 ? 2 : 1, y, x;
+            int ox = (disp_w - cur_w * f) / 2, oy = (disp_h - cur_h * f) / 2;
+            for (y = 0; y < disp_h; y++)
+                for (x = 0; x < disp_w; x++) {
+                    int sx = (x - ox) / f, sy = (y - oy) / f;
+                    uint32_t v = 0xFF000000u;
+                    if (x >= ox && y >= oy && sx < cur_w && sy < cur_h) {
+                        const uint8_t *c = ga.palette[screen[sy * cur_w + sx]];
+                        v |= (uint32_t)c[0] << 16 | c[1] << 8 | c[2];
+                    }
+                    px[y * (pitch / 4) + x] = v;
+                }
+            (void)k;
         }
         SDL_UnlockTexture(tex);
         SDL_RenderCopy(ren, tex, NULL, NULL);

@@ -16,11 +16,13 @@ int  step_ticks(void);
 void step_reset(void);
 void game_step(uint32_t input);
 void camera_follow(void);           /* 0x207AC / 0x20594 */
+void view_cam(int x, int y, int ax, int ay, int aw, int ah, int *cx, int *cy);
 /* Counts of original code paths the port does not do yet (printed by the host). */
 void step_report_unsupported(void);
 void step_unsupported(const char *what);
 /* the load key: the saved games screen (0x2ADDC(0)) */
 void step_open_load(void);
+extern int g_wait_horn;             /* port: live play waits for the horn before the fight's music */
 /* Esc: 1 = taken by a screen (the saved games screen closes), else the game quits */
 int step_escape(void);
 /* Called when the land loop ends, before the objects are cleared: the screen keeps this

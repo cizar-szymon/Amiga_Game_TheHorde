@@ -81,6 +81,19 @@ int snd_playing(int ch)
     return (int32_t)(drv_end[ch] - g_snd_ticks) > 0;
 }
 
+/* 0x33564: does any channel still play (a looping sound does not count, the port would
+   wait for ever) */
+int snd_busy(void)
+{
+    int c;
+    for (c = 0; c < SND_CHANNELS; c++) {
+        int32_t left = (int32_t)(drv_end[c] - g_snd_ticks);
+        if (left > 0 && left < 0x40000000)
+            return 1;
+    }
+    return 0;
+}
+
 void snd_start(uint32_t sid, int ch, unsigned loop_start, unsigned loop_len, unsigned rate,
                unsigned prio)
 {

@@ -16,6 +16,7 @@ void msg_clear(void);
 void msg_check(unsigned clock);
 /* while open: returns 1 when the box closes */
 int  msg_input(uint32_t w, unsigned clock);
+/* the open box, or "Game Paused" while the pause runs */
 void msg_draw(Surface *s);
 
 #endif

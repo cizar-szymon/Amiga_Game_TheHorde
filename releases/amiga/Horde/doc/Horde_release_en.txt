@@ -5,6 +5,20 @@ Reporting a bug: give the release number (on the title screen, or Version Horde 
 Shell), the Amiga and card, the land and the season and what happened; add the saved
 game (sg*.* in the game's drawer) and RAM:Horde.log if there is one.
 
+0.02 (23.12.2026)
+-----------------
+- Settings window (the Horde icon): picture size, sound, videos, keys, mouse buttons
+  and port 2; the Play button starts the game (HordeGame).
+- Bigger land view: 320x240 and 640x480 (besides 320x200 and 640x400).
+- Sound through Paula (SOUND=PAULA) besides AHI; in the settings window AHI / Paula /
+  no sound.
+- Port 2: CD32 pad (Play = pause) or a two-button joystick (fire 1 = sword, fire 2 =
+  items, PORT2=JOY).
+- Pause (F1, P, Play on the CD32 pad) with the Game Paused box.
+- Faster drawing of the land.
+- The title screen fades in and out as in the original, the demo starts after 10 s;
+  the fight's music waits for the horn.
+
 0.01 (22.12.2026)
 -----------------
 - First release: the whole game from the intro to the victory - five lands, the

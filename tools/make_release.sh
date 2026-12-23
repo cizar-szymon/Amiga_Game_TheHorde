@@ -1,9 +1,10 @@
 #!/bin/sh
 # Release of the Amiga version for GitHub and WARP HUB.
-# Number: HORDE_VERSION in src/core/version.h (= $VER of build/amiga/Horde).
+# Number: HORDE_VERSION in src/core/version.h (= $VER of build/amiga/Horde and HordeLaunch).
 #   releases/amiga/Horde.info          drawer icon (WARP logo)
 #   releases/amiga/Horde/              the drawer without the game's files (in git):
-#       Horde, Horde.info                 the program, its icon (Tool Types as hints)
+#       Horde, Horde.info                 the launcher (settings window), its icon (no Tool Types)
+#       HordeGame                         the game (build/amiga/Horde), started by the launcher
 #       doc/, doc.info                    PL/EN descriptions, release history PL/EN/DE, Install.txt
 #       data/ReadMe.txt, music/ReadMe.txt what to put there
 #   releases/amiga/Horde-<v>.zip       the same as a ZIP (in git)
@@ -19,18 +20,21 @@ G=Horde
 R=releases/amiga
 D=docs/release/amiga
 B=build/amiga/$G
+L=build/amiga/HordeLaunch
 CD=extracted/cd
 MUS=build/music
 PY=${PYTHON:-python}
 
 has() { $PY -c "import sys; sys.exit(0 if sys.argv[2].encode('latin-1') in open(sys.argv[1], 'rb').read() else 1)" "$@"; }
-has "$B" "\$VER: $G $V (" || { echo "$B is not $V: sh docker/build_amiga.sh first" >&2; exit 1; }
+for f in "$B" "$L"; do
+	has "$f" "\$VER: $G $V (" || { echo "$f is not $V: sh docker/build_amiga.sh first" >&2; exit 1; }
+done
 
 rm -rf "$R/$G"
 mkdir -p "$R/$G/doc" "$R/$G/data" "$R/$G/music"
-cp "$B" "$R/$G/$G"
-$PY tools/make_icon.py "$R/$G/$G.info" --frame tools/release/icon/horde_icon.png --crop 0 0 96 60 \
-	--tooltypes "(SCALE=2)" "(NOVIDEO)" "(NOMUSIC)" "(NOSOUND)" "(NOMOUSE)" "(STATS)" >/dev/null
+cp "$L" "$R/$G/$G"
+cp "$B" "$R/$G/${G}Game"
+$PY tools/make_icon.py "$R/$G/$G.info" --frame tools/release/icon/horde_icon.png --crop 0 0 96 60 >/dev/null
 for f in Install.txt $G.txt ${G}_en.txt ${G}_release.txt ${G}_release_en.txt ${G}_release_de.txt; do
 	$PY tools/ascii_text.py "$D/$f" "$R/$G/doc/$f"
 done

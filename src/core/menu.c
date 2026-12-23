@@ -1,4 +1,5 @@
 #include "world.h"
+#include "mouse.h"
 #include "music.h"
 #include "sound.h"
 #include "menu.h"
@@ -196,8 +197,8 @@ void pointer_set(int x, int y)
 {
     x = (int16_t)x;
     y = (int16_t)y;
-    x = x < 0 ? 0 : x > 319 ? 319 : x;
-    y = y < 0 ? 0 : y > 199 ? 199 : y;
+    x = x < 0 ? 0 : x > mouse_w() - 1 ? mouse_w() - 1 : x;
+    y = y < 0 ? 0 : y > mouse_h() - 1 ? mouse_h() - 1 : y;
     set_ex16(EX_PTR, x);
     set_ex16(EX_PTR + 2, y);
     mouse_warp(x, y);
@@ -229,7 +230,7 @@ static void menu_ptr_keep(void)
 {
     menu_ptr_x = (int16_t)ex16s(EX_PTR);
     menu_ptr_y = (int16_t)ex16s(EX_PTR + 2);
-    pointer_set(0xA0, 100);
+    pointer_set(VIEW_W / 2, VIEW_H / 2);
 }
 
 /* 0x20B84 (the parts the port needs): camera clamped, full redraw, the pointer put on the
@@ -241,11 +242,11 @@ static void view_changed(int px, int py)
     if ((g.flags & 0x40) && g_chauncey >= 0) {
         Obj *ch = &g_obj[g_chauncey];
         if (g.flags & 1) {
-            ch->x = (int16_t)((g.cam_x + 0xA0) * 8);
-            ch->y = (int16_t)((g.cam_y + 100) * 8);
+            ch->x = (int16_t)((g.cam_x + VIEW_W / 2) * 8);
+            ch->y = (int16_t)((g.cam_y + VIEW_H / 2) * 8);
         } else {
-            ch->x = (int16_t)(g.cam_x + 0xA0);
-            ch->y = (int16_t)((g.cam_y + 100) * 2);
+            ch->x = (int16_t)(g.cam_x + VIEW_W / 2);
+            ch->y = (int16_t)((g.cam_y + VIEW_H / 2) * 2);
         }
         ch->px = ch->x;
         ch->py = ch->y;
@@ -269,14 +270,16 @@ void overview_on(void)
         x = (int16_t)(ex16s(EX_PTR) + g.cam_x);
         y = (int16_t)((ex16s(EX_PTR + 2) + g.cam_y) * 2);
     }
-    cx = (int16_t)(div8(x) - 160);
-    if (cx < 1 || cx + 320 > 320)
-        cx = 0;
-    cy = (int16_t)(div8(y) - 100);
-    if (cy < 1)
+    cx = (int16_t)(div8(x) - VIEW_W / 2);
+    if (VIEW_W > 320 || cx < 1 || cx + VIEW_W > 320)
+        cx = (320 - VIEW_W) / 2;
+    cy = (int16_t)(div8(y) - VIEW_H / 2);
+    if (VIEW_H >= 320)
+        cy = (320 - VIEW_H) / 2;
+    else if (cy < 1)
         cy = 0;
-    else if (cy + 200 > 320)
-        cy = 0x78;
+    else if (cy + VIEW_H > 320)
+        cy = 320 - VIEW_H;
     g.cam_x = (int16_t)cx;
     g.cam_y = (int16_t)cy;
     view_changed(x, y);
@@ -322,7 +325,7 @@ static int option_use(unsigned n)
     }
     snd_ui(1);                          /* 0x2DEB6 */
     g_options = g.flags & OPTION_BITS;
-    pointer_set(0xA0, 100);
+    pointer_set(VIEW_W / 2, VIEW_H / 2);
     return 1;
 }
 
@@ -343,7 +346,7 @@ static void menu_confirm(void)
             return;
         }
         if (!(g.flags & 0x40) && item_use(cur, 1) < 0) {
-            pointer_set(0xA0, 100);
+            pointer_set(VIEW_W / 2, VIEW_H / 2);
             return;
         }
         g.raw_extra[EX_SEL] = cur;
@@ -546,35 +549,23 @@ static void pointer_move(int16_t *px, int16_t *py)
 /* 0x20594 in the overview: camera for a land position, x always 0, y 0..0x74 */
 static void overview_cam(int px, int py, int *cx, int *cy)
 {
-    *cx = (int16_t)(div8(px) - 160);
-    if (*cx < 1 || *cx + 320 > 320)
-        *cx = 0;
-    *cy = (int16_t)(div8(py) - 100);
-    if (*cy < 1)
+    *cx = (int16_t)(div8(px) - VIEW_W / 2);
+    if (VIEW_W > 320 || *cx < 1 || *cx + VIEW_W > 320)
+        *cx = (320 - VIEW_W) / 2;
+    *cy = (int16_t)(div8(py) - VIEW_H / 2);
+    if (VIEW_H >= 0x13D)
+        *cy = (0x13D - 1 - VIEW_H) / 2;
+    else if (*cy < 1)
         *cy = 0;
-    else if (*cy + 200 >= 0x13D)
-        *cy = 0x74;
+    else if (*cy + VIEW_H >= 0x13D)
+        *cy = (int16_t)(0x13D - 1 - VIEW_H);
 }
 
 /* 0x20594 in the action view: the camera that shows a land position in the middle,
    kept over the play area */
 static void action_cam(int px, int py, int *cx, int *cy)
 {
-    int ax = area(0), ay = area(1), aw = area(2), ah = area(3), lim;
-    *cx = (int16_t)(px - 160);
-    if (ax < *cx) {
-        if (*cx + 320 > ax + aw)
-            *cx = (int16_t)(ax + aw - 320);
-    } else
-        *cx = ax;
-    *cy = (int16_t)((py >> 1) - 100);
-    lim = ay >> 1;
-    if (lim < *cy) {
-        lim = (ay + ah) >> 1;
-        if (lim < *cy + 200)
-            *cy = (int16_t)(lim - 200);
-    } else
-        *cy = (int16_t)lim;
+    view_cam(px, py, area(0), area(1), area(2), area(3), cx, cy);
 }
 
 /* 0x206A4: moves a view centre (overview: 64 land units, action view: 16 across, 32
@@ -598,11 +589,11 @@ static int view_scroll(int *px, int *py, unsigned d)
     else
         action_cam(*px, *py, &cx, &cy);
     if (ov) {
-        *px = (int16_t)((cx + 160) * 8);
-        *py = (int16_t)((cy + 100) * 8);
+        *px = (int16_t)((cx + VIEW_W / 2) * 8);
+        *py = (int16_t)((cy + VIEW_H / 2) * 8);
     } else {
-        *px = (int16_t)(cx + 160);
-        *py = (int16_t)((cy + 100) * 2);
+        *px = (int16_t)(cx + VIEW_W / 2);
+        *py = (int16_t)((cy + VIEW_H / 2) * 2);
     }
     if (cx == cx0 && cy == cy0)
         return 0;
@@ -635,11 +626,11 @@ static void edge_scroll(int px, int py)
     }
     if (px < lx)
         h = 7;
-    else if (px > 320 - lx)
+    else if (px > VIEW_W - lx)
         h = 3;
     if (py < ly)
         v = 1;
-    else if (py > 200 - ly)
+    else if (py > VIEW_H - ly)
         v = 5;
     if (!h && !v) {
         g_ptr_frame = 0;
@@ -650,8 +641,8 @@ static void edge_scroll(int px, int py)
             cx = g_obj[g_chauncey].x;
             cy = g_obj[g_chauncey].y;
         } else {
-            cx = (g.cam_x + 160) * 8;
-            cy = (g.cam_y + 100) * 8;
+            cx = (g.cam_x + VIEW_W / 2) * 8;
+            cy = (g.cam_y + VIEW_H / 2) * 8;
         }
         g.flags |= 0x200;
         if (h) {
@@ -846,8 +837,8 @@ void pointer_arrow_pos(int *x, int *y)
         return;
     switch (g_ptr_frame) {
     case 1: *y = 0; break;
-    case 2: *x = 320 - f.w; break;
-    case 3: *y = 200 - f.h; break;
+    case 2: *x = VIEW_W - f.w; break;
+    case 3: *y = VIEW_H - f.h; break;
     default: *x = 0; break;
     }
 }

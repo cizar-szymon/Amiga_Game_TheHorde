@@ -20,6 +20,9 @@ void mouse_warp(int x, int y);
 int mouse_moved(void);
 /* the driver's position (tests: moving the mouse to a place) */
 void mouse_get(int *x, int *y);
+/* the pointer's screen: the land view (VIEW_W x VIEW_H) or 320 x 200 */
+int mouse_w(void);
+int mouse_h(void);
 /* the word of the mouse when the keyboard and the joystick gave none: 0x28F64 for the land,
    the shop and the saved games screen, only the buttons (input_poll 0x32478) on the
    screens that wait for a click (raw != 0) */

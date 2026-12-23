@@ -45,6 +45,7 @@ set(CORE_SOURCES
     src/core/village.c
     src/core/campaign.c
     src/core/msgbox.c
+    src/core/pause.c
     src/core/newgame.c
     src/core/villager.c
     src/data/pkg.c

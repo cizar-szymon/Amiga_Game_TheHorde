@@ -38,6 +38,13 @@ typedef struct {
 
 extern Game g;
 
+/* Port: size of the land view in pixels. The original's is 320 x 200; the port can show a
+   bigger part of the land (SCREEN=320x240 / 640x480). The game's own screens (title, map,
+   tax collector, shop, saved games, videos) stay 320 x 200. */
+extern int g_view_w, g_view_h;
+#define VIEW_W  g_view_w
+#define VIEW_H  g_view_h
+
 /* Snapshot = demo segment or saved game: state block, extra block, seed, objects.
    Parses the state part from a buffer; returns the number of bytes used or -1. */
 long game_load_snapshot_state(const uint8_t *p, long size);

@@ -5,6 +5,7 @@
 #include "assets.h"
 #include "step.h"
 #include "le.h"
+#include "pause.h"
 #include "../data/exe.h"
 
 #include <stdio.h>
@@ -104,14 +105,14 @@ static int text_w(const uint8_t *font, const char *str)
     return w > 0 ? w - 1 : 0;
 }
 
-void msg_draw(Surface *s)
+static void draw_box(Surface *s, const char *const *lines, int count)
 {
     const uint8_t *font = pkg_asset(&ga.pkg, MSG_FONT, 0);
     int n, i, w = 0, h, x, y;
-    if (!g_msgbox || !font)
+    if (!font)
         return;
-    for (n = 0; n < MSG_LINES && g_msg[n][0]; n++) {
-        int lw = text_w(font, g_msg[n]);
+    for (n = 0; n < count && lines[n][0]; n++) {
+        int lw = text_w(font, lines[n]);
         if (lw > w)
             w = lw;
     }
@@ -133,5 +134,21 @@ void msg_draw(Surface *s)
     fill(s, x + 1, y + h - 2, w - 2, 1, COL_DARK);
     fill(s, x + 2, y + 2, w - 4, h - 4, COL_FILL);
     for (i = 0; i < n; i++)
-        hud_text(s, font, 160, y + 4 + MSG_BASE + i * LINE_H, g_msg[i], 1, COL_TEXT);
+        hud_text(s, font, 160, y + 4 + MSG_BASE + i * LINE_H, lines[i], 1, COL_TEXT);
+}
+
+void msg_draw(Surface *s)
+{
+    if (g_msgbox) {
+        const char *lines[MSG_LINES];
+        int i;
+        for (i = 0; i < MSG_LINES; i++)
+            lines[i] = g_msg[i];
+        draw_box(s, lines, MSG_LINES);
+    } else if (g_paused) {
+        /* 0x21980 with the lines at 0x217B8: "Game Paused" and an empty one */
+        const uint8_t *t = exe_data(0x602CC, 12);
+        const char *line = t ? (const char *)t : "Game Paused";
+        draw_box(s, &line, 1);
+    }
 }
