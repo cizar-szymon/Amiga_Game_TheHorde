@@ -290,9 +290,10 @@ void critter_death(Obj *o)
 /* 0x178D4, think 3 on land 0: a bird near Chauncey. The original reads a random value
    from an uninitialised stack word when its flag 0x200 is clear; the port uses the last
    value this routine drew instead. */
+uint32_t g_bird_last;
+
 static void bird_think(Obj *o)
 {
-    static uint32_t last;
     const Obj *ch = &g_obj[g_chauncey];
     unsigned dir;
     int c, r;
@@ -300,8 +301,8 @@ static void bird_think(Obj *o)
         return;
     o->life = 2;
     if (o->flags & 0x200) {
-        last = rnd();
-        if (last % 0x3C != 0)
+        g_bird_last = rnd();
+        if (g_bird_last % 0x3C != 0)
             return;
     }
     dir = (rd_le16(o->vel) + 4) >> 3;
@@ -317,11 +318,11 @@ static void bird_think(Obj *o)
         else if ((int16_t)(0x8C - o->z) < 0)
             o->z = (int16_t)(0x8C + (int16_t)(0x8C - o->z));
     }
-    if (o->z == 0 && !(o->flags & 0x200) && (last & 1) &&
+    if (o->z == 0 && !(o->flags & 0x200) && (g_bird_last & 1) &&
         world_to_cell(o->x, o->y >> 1, &c, &r) >= 0 && cell_kind(c, r) != 2) {
         o->flags |= 0x200;
     } else {
-        unsigned a = last & 0x3F, n;
+        unsigned a = g_bird_last & 0x3F, n;
         o->flags &= (uint16_t)~0x200;
         o->flags |= 0x10;
         n = rnd() % 6;

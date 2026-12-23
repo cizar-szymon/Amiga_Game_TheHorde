@@ -1,9 +1,15 @@
 THE HORDE na Amigi z kartą Warp - historia wydań
 ================================================
 
-Zgłaszanie błędu: podaj numer wydania (na ekranie tytułowym albo Version Horde
-w Shellu), Amigę i kartę, krainę i porę roku oraz co się stało; dołącz zapisaną grę
-(sg*.* w szufladzie gry) i RAM:Horde.log, jeśli jest.
+Zgłaszanie błędu: naciśnij F10 w chwili błędu; gra zapisze szufladę bugNNN
+w szufladzie gry i otworzy okno zgłoszenia na Workbenchu: e-mail, co się stało,
+Wyślij (opis w Horde.txt). Numer wydania jest na ekranie tytułowym i w Version Horde
+w Shellu.
+
+0.03 (23.12.2026)
+-----------------
+- Zgłoszenie błędu klawiszem F10: szuflada bugNNN (opis, obraz ekranu, stan krainy)
+  i okno WarpReport na Workbenchu, które wysyła zgłoszenie na serwer gier autora.
 
 0.02 (23.12.2026)
 -----------------

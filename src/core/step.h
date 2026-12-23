@@ -30,6 +30,9 @@ int step_escape(void);
 extern void (*g_land_exit_hook)(void);
 extern int g_land_quit;             /* land_run has ended (g_state 0x400: game over / quit) */
 void step_begin_land(void);         /* after step_reset: a land started without a snapshot */
+#define STEP_STORE 14
+void step_store(uint8_t *p);        /* bug report: counters and the pass of land_run */
+void step_take(const uint8_t *p);   /* after step_reset: a loaded bug report */
 /* 0x19BDC: one object's step (think, velocity, timers) */
 void obj_think(Obj *o);
 

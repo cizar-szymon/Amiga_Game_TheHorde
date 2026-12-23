@@ -22,6 +22,7 @@ set(CORE_SOURCES
     src/core/tax.c
     src/core/shop.c
     src/core/savegame.c
+    src/core/bugreport.c
     src/core/mouse.c
     src/core/title.c
     src/core/sound.c

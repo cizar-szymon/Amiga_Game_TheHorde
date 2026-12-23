@@ -1,9 +1,16 @@
 THE HORDE für Amigas mit einer Warp-Karte - Versionsgeschichte
 ===============================================================
 
-Fehler melden: die Versionsnummer (auf dem Titelbild oder Version Horde in der Shell),
-den Amiga und die Karte, das Land und die Jahreszeit und was passiert ist; dazu den
-Spielstand (sg*.* in der Schublade des Spiels) und RAM:Horde.log, falls vorhanden.
+Fehler melden: im Moment des Fehlers F10 drücken; das Spiel schreibt eine Schublade
+bugNNN in seine Schublade und öffnet das Meldefenster auf der Workbench: E-Mail, was
+passiert ist, Senden (siehe Horde_en.txt). Die Versionsnummer steht auf dem Titelbild
+und in Version Horde in der Shell.
+
+0.03 (23.12.2026)
+-----------------
+- Fehlermeldung mit F10: eine Schublade bugNNN (Beschreibung, Bildschirmbild,
+  Zustand des Landes) und das Fenster WarpReport auf der Workbench, das die Meldung an
+  den Spieleserver des Autors schickt.
 
 0.02 (23.12.2026)
 -----------------

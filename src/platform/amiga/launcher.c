@@ -139,8 +139,8 @@ static void prefs_default(void)
 }
 static int key_reserved(UBYTE c)
 {
-    c &= 0x7F;      /* Esc, F1 (pause), F2, F3; nothing past the Amiga keys */
-    return c == 0x45 || c == 0x50 || c == 0x51 || c == 0x52 || c >= 0x68;
+    c &= 0x7F;      /* Esc, F1 (pause), F2, F3, F10 (bug report); nothing past the Amiga keys */
+    return c == 0x45 || c == 0x50 || c == 0x51 || c == 0x52 || c == 0x59 || c >= 0x68;
 }
 static void prefs_load(void)
 {

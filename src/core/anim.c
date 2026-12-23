@@ -46,9 +46,12 @@ static const uint32_t land_pair[5]  = { 0x3804F01, 0x3C06701, 0x4208201, 0x4A09E
 /* 0x26824(1) at the start of land_run: the villagers of the placement view (0x824AE) */
 static const uint32_t land_vill[5]  = { 0x3A05701, 0x3E06F01, 0x4408A01, 0x4C0A701, 0x540C301 };
 
+unsigned g_anim_hflags;
+
 int anim_register_land(int land, unsigned hflags)
 {
     reg_count = 0;
+    g_anim_hflags = hflags;
     if (land < 0 || land > 4)
         return -1;
     /* once per program (0x102A8): Chauncey 0x13A94, projectiles 0x2422C + 0x1F044,

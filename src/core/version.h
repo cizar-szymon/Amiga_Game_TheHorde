@@ -3,7 +3,7 @@
 #ifndef HORDE_VERSION_H
 #define HORDE_VERSION_H
 
-#define HORDE_VERSION "0.02"
+#define HORDE_VERSION "0.03"
 #define HORDE_DATE    "23.12.2026"
 
 #endif

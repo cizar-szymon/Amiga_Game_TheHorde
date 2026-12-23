@@ -11,7 +11,13 @@
    played with the joystick (port 2) or the keyboard: arrows, Z button 1, X button 2;
    E ends the placement phase (test), PLACE=n shortens the first one, BOT plays itself.
    LOAD=n: the saved game of slot n (0-9); SAVEDIR=dir where the sg*.* files are
-   (default PROGDIR:).
+   (default PROGDIR:). LOADSTATE=file: a bug report's bugNNN.bin, the land goes on from that step.
+   F10: bug report, a drawer bugNNN in SAVEDIR with bugNNN.txt, bugNNN-screen.bmp and
+   bugNNN.bin (src/core/bugreport.c); then, when PROGDIR:WarpReport is there (the shared
+   report program of the ports, AmigaGAMES/MegaDrive_REPORT.md), the game waits for it
+   (music silent), the Workbench comes to the front and WarpReport sends the three files to
+   the game server; when its window closes the game's screen comes back.
+   REPORTSERVER=host:port (test): WarpReport's SERVER.
    The mouse plays too (left button 1, right button 2); NOMOUSE leaves it out.
    Sound through AHI (the mode set in the AHI prefs, unit 0), or SOUND=PAULA: mixed by the
    game, 8-bit about 22 kHz on two Paula channels (audio.device); NOSOUND leaves it out.
@@ -43,7 +49,9 @@
 #include <devices/timer.h>
 #include <devices/inputevent.h>
 #include <dos/dos.h>
+#include <dos/dostags.h>
 #include <proto/exec.h>
+#include <exec/execbase.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include <proto/dos.h>
@@ -62,6 +70,7 @@
 #include <string.h>
 
 #include "../../core/game.h"
+#include "../../core/bugreport.h"
 #include "../../core/assets.h"
 #include "../../core/terrain.h"
 #include "../../core/object.h"
@@ -622,6 +631,17 @@ int sys_list_dir(const char *dir, char names[][SYS_NAME], int max)
         FreeDosObject(DOS_FIB, fib);
     return n;
 }
+
+int sys_make_dir(const char *path)
+{
+    BPTR lock = CreateDir((STRPTR)path);
+    if (!lock)
+        return 0;
+    UnLock(lock);
+    return 1;
+}
+
+static char run_opts[200];          /* the options of this run, for the bug report */
 static uint8_t keys[0x80];          /* raw keys held (new game) */
 /* KEYS=: raw key codes of up, down, left, right, button 1, button 2, pause (the launcher);
    F1 pauses too */
@@ -1233,6 +1253,9 @@ static void write_frame(void)
 
 static void show_frame(void)
 {
+    Surface s;
+    surf_init(&s, screen, cur_w, cur_h, cur_w);
+    bugreport_note(&s, ticks128());
     layout();
     scale_frame();
     write_frame();
@@ -1353,6 +1376,83 @@ static int wb_args(char ***argv)
     return n;
 }
 
+static int shot_bmp(const char *path) { return save_bmp(path); }
+
+/* ---- WarpReport (AmigaGAMES/MegaDrive_REPORT.md): called and waited for; the game stands
+   meanwhile (no steps, the music silent, the clock taken again after it). A process of its
+   own as in the Mega Drive ports froze WinUAE twice (once at F10, once at a Ctrl-C of the
+   game with the window open), so this simpler way. ---- */
+static const char *report_server;       /* REPORTSERVER= */
+
+/* the full name of a path (WarpReport has no PROGDIR: of the game) */
+static int full_name(const char *path, char *out, LONG n)
+{
+    BPTR l = Lock((STRPTR)path, ACCESS_READ);
+    int ok = l && NameFromLock(l, (STRPTR)out, n);
+    if (l)
+        UnLock(l);
+    return ok;
+}
+
+/* 1 = WarpReport ran */
+static int warp_report(void)
+{
+    static char cmd[1400];
+    char prog[300], dir[300], f[3][340], t[340];
+    static const char *const suffix[3] = { ".txt", "-screen.bmp", ".bin" };
+    BPTR pd = GetProgramDir(), in, out;
+    int i, n;
+    if (!pd || !NameFromLock(pd, (STRPTR)prog, sizeof prog) ||
+        !AddPart((STRPTR)prog, (STRPTR)"WarpReport", sizeof prog) || !full_name(prog, prog, sizeof prog) ||
+        !full_name(g_bug_dir, dir, sizeof dir))
+        return 0;                       /* no WarpReport: the files stay in bugNNN */
+    for (i = 0; i < 3; i++) {
+        snprintf(t, sizeof t, "%s", dir);
+        snprintf(f[i], sizeof f[i], "%s%s", g_bug_name, suffix[i]);
+        if (!AddPart((STRPTR)t, (STRPTR)f[i], sizeof t))
+            return 0;
+        memcpy(f[i], t, sizeof t);
+    }
+    n = snprintf(cmd, sizeof cmd, "\"%s\" GAME=\"The Horde\" VERSION=Horde-%s%s%s FILE \"%s\" \"%s\" \"%s\"",
+                 prog, HORDE_VERSION, report_server ? " SERVER=" : "", report_server ? report_server : "",
+                 f[0], f[1], f[2]);
+    if (n <= 0 || n >= (int)sizeof cmd)
+        return 0;
+    if (g_music_pause && !g_paused)
+        g_music_pause(1);
+    WBenchToFront();
+    in = Open((STRPTR)"NIL:", MODE_OLDFILE);
+    out = Open((STRPTR)"NIL:", MODE_NEWFILE);
+    SystemTags((STRPTR)cmd, SYS_Input, (ULONG)in, SYS_Output, (ULONG)out, SYS_Asynch, FALSE,
+               NP_StackSize, 65536, TAG_DONE);
+    if (in)
+        Close(in);
+    if (out)
+        Close(out);
+    if (scr)
+        ScreenToFront(scr);
+    if (win)
+        ActivateWindow(win);
+    if (g_music_pause && !g_paused)
+        g_music_pause(0);
+    return 1;
+}
+
+/* F10 */
+static void bug_report(void)
+{
+    char info[400];
+    UWORD a = SysBase->AttnFlags;
+    const char *cpu = a & 0x80 ? "68060" : a & AFF_68040 ? "68040" : a & AFF_68030 ? "68030" : "68020";
+    snprintf(info, sizeof info, "Amiga %s%s, Kickstart %u.%u, screen %dx%d, sound %s, chip %lu KB free, "
+             "fast %lu KB free; options:%s", cpu, a & AFF_FPU40 ? "" : " (no FPU)",
+             SysBase->LibNode.lib_Version, SysBase->SoftVer, disp_w, disp_h,
+             paula ? "Paula" : ahi_ctrl ? "AHI" : "none", (unsigned long)AvailMem(MEMF_CHIP) >> 10,
+             (unsigned long)AvailMem(MEMF_FAST) >> 10, run_opts[0] ? run_opts : " none");
+    if (bugreport_write(info, shot_bmp, ticks128()))
+        warp_report();
+}
+
 static const char *opt(int argc, char **argv, const char *name)
 {
     size_t n = strlen(name);
@@ -1384,6 +1484,14 @@ int main(int argc, char **argv)
     (void)version_tag;
     if (argc == 0)
         argc = wb_args(&argv);
+    {
+        int i;
+        for (i = 1; i < argc; i++)
+            if (strlen(run_opts) + strlen(argv[i]) + 2 < sizeof run_opts) {
+                strcat(run_opts, " ");
+                strcat(run_opts, argv[i]);
+            }
+    }
     atexit(cleanup);
     IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 39);
     GfxBase = (struct GfxBase *)OpenLibrary("graphics.library", 40);
@@ -1430,7 +1538,7 @@ int main(int argc, char **argv)
         dir = v;
     if ((v = opt(argc, argv, "DEMO")))
         seg = atoi(v);
-    else if (!opt(argc, argv, "NEW") && !opt(argc, argv, "LOAD"))
+    else if (!opt(argc, argv, "NEW") && !opt(argc, argv, "LOAD") && !opt(argc, argv, "LOADSTATE"))
         flow = FL_TITLE;
     if ((v = opt(argc, argv, "STEPS")))
         steps = atol(v);
@@ -1445,7 +1553,8 @@ int main(int argc, char **argv)
     if ((v = opt(argc, argv, "VIDEO")))
         video_dir = v;
     snprintf(g_save_dir, sizeof g_save_dir, "%s", (v = opt(argc, argv, "SAVEDIR")) ? v : "PROGDIR:");
-    if ((v = opt(argc, argv, "LOAD")) && new_land < 0)
+    report_server = opt(argc, argv, "REPORTSERVER");
+    if ((opt(argc, argv, "LOAD") || opt(argc, argv, "LOADSTATE")) && new_land < 0)
         new_land = 0;
     stats = flag(argc, argv, "STATS");
     if ((v = opt(argc, argv, "SCREEN"))) {     /* a bigger land view, 1:1 */
@@ -1506,11 +1615,15 @@ int main(int argc, char **argv)
             err("no saved game in slot %s of %s\n", v, g_save_dir);
             return 20;
         }
+        if ((v = opt(argc, argv, "LOADSTATE")) && !bugreport_load(v)) {
+            err("no game state in %s\n", v);
+            return 20;
+        }
         if (flag(argc, argv, "NOLOSE"))     /* test: g_state bit 26, no game over for the village */
             g.flags |= 0x04000000u;
         palcycle_start(g.land, g.season, ticks128());
         pal_valid = 0;
-        if (flag(argc, argv, "MAP") && !opt(argc, argv, "LOAD"))
+        if (flag(argc, argv, "MAP") && !opt(argc, argv, "LOAD") && !opt(argc, argv, "LOADSTATE"))
             segue_map(5, g.land, NULL);     /* test: begin as from the title */
     } else if (load_demo() || show_segment(seg, ticks128())) {
         err("demo segment %d not available\n", seg);
@@ -1594,6 +1707,7 @@ int main(int argc, char **argv)
                 break;
             case 0x51: if (new_land >= 0 || flow == FL_GAME) step_open_load(); break;    /* F2 */
             case 0x52: if (new_land >= 0 || flow == FL_GAME) step_open_options(); break; /* F3 */
+            case 0x59: bug_report(); render(); show_frame(); next_tick = ticks128(); break; /* F10 */
             case 0x12:                                           /* E */
                 if (new_land >= 0 && (g.flags & 0x40))
                     wr_le16(g.raw_extra, 0);

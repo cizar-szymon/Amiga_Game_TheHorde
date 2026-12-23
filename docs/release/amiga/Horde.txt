@@ -32,12 +32,13 @@ Sterowanie
   pauza                P, F1            Play                            -
   zapisane gry         F2
   menu opcji           F3
+  zgłoszenie błędu     F10
   powrót do tytułu     Esc (na ekranie tytułowym: koniec)
 Przycisk 1: miecz, postawienie przedmiotu, zamknięcie komunikatu. Przycisk 2: menu
 przedmiotów (w widoku rozstawiania menu rozstawiania). Dowolny klawisz albo przycisk
 przerywa film.
 Klawisze i przyciski myszy z pierwszych czterech wierszy można zmienić w oknie
-ustawień; F1, F2, F3 i Esc są stałe. Pozostałe przyciski pada CD32 nic nie robią.
+ustawień; F1, F2, F3, F10 i Esc są stałe. Pozostałe przyciski pada CD32 nic nie robią.
 
 Klawiatura: gra obsługuje tylko klawiaturę podłączoną przez USB (do karty Warp).
 Z klawiaturą Amigi sterowanie działa źle; wtedy joystick albo pad CD32.
@@ -82,3 +83,19 @@ Sama gra to HordeGame; uruchomiona z Shella przyjmuje opcje:
   STATS            klatki i kroki gry na sekundę w tytule okna
 
 Komunikaty o błędach przy starcie z okna ustawień trafiają do RAM:Horde.log.
+
+Zgłoszenie błędu (F10)
+----------------------
+F10 w dowolnej chwili gry zapisuje w szufladzie gry (albo w SAVEDIR) nową szufladę
+bugNNN (bug001, bug002...), a w niej:
+  bugNNN.txt         wydanie, Amiga, ustawienia, kraina, rok, pora roku, pieniądze
+  bugNNN-screen.bmp  obraz z ekranu w kolorach gry
+  bugNNN.bin         stan krainy w tej chwili
+Potem na Workbenchu otwiera się okno zgłoszenia (program WarpReport w szufladzie gry):
+wpisz swój e-mail (zapamiętany na następny raz) i co się stało, potem Wyślij. Na serwer
+gier autora idą: e-mail, opis, numer wydania, dane Amigi (procesor, FPU, Kickstart,
+karta Warp, ekran) i trzy pliki z szuflady bugNNN. Okno pokazuje numer zgłoszenia.
+Wyjdź zamyka okno bez wysyłania. Gra czeka z wyciszoną muzyką i po zamknięciu okna
+wraca na swój ekran. Bez sieci pliki zostają w szufladzie bugNNN i można je wysłać
+autorowi inaczej. Ze stanu z bugNNN.bin gra toczy się dalej dokładnie tak samo, także na
+PC, więc błąd da się odtworzyć. Menu wczytywania gry nie pokazuje tych szuflad.

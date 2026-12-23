@@ -720,9 +720,10 @@ clip of the table at `0x60820`).
 
 ## Open
 
-- Body of the land loop `0x103BC` (input, update, draw order).
-- Map representation (tile grid of a land, 30×16 isometric tiles), object records (61 bytes?).
-- Hordling AI, Chauncey control, building/economy rules, seasons, taxes, advisor events.
+- Demo 0 step 588: the port rolls a second dizziness (rnd % 100 <= 20) that the original does
+  not, so one rnd call differs somewhere before it; not found (PORTING 2.5d4).
+- Fonts: the per-glyph 98-byte table is not described.
+- Map occupancy and season accounting below is still marked tentative.
 
 ## Guards (kind 3, after 5 / collide 4)
 

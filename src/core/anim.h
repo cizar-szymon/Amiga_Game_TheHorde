@@ -12,6 +12,9 @@
 
 /* Rebuilds the table for a land; hordling_flags = byte 0x5A of the extra state block. */
 int anim_register_land(int land, unsigned hordling_flags);
+/* hordling_flags of the last registration (the table can be older than byte 0x5A; a bug
+   report saves it) */
+extern unsigned g_anim_hflags;
 /* Frame of an animation id; 0 if the id is null or unknown. */
 int anim_frame(uint32_t id, Frame *f);
 /* Number of frames of registered set idx (0 if none). */

@@ -15,6 +15,10 @@
    -music DIR: the CD tracks as trackNN.wav (rips of the CD, 44.1 kHz) or trackNN.raw (made
    by tools/make_music.py for the Amiga: 16-bit big-endian mono, 22 050 Hz); default
    extracted/audio. -nomusic: no music.
+   -loadstate FILE: a bug report's bugNNN.bin, the land goes on from that step.
+   -bugreport (test, with -steps): the F10 report after the steps, then quit.
+   F10: bug report, a drawer bugNNN in the save directory with bugNNN.txt,
+   bugNNN-screen.bmp and bugNNN.bin (src/core/bugreport.c).
    -cheat STEP WORD (test): from step STEP the pause key and the joystick enter WORD in
    the game's pause like a player (both buttons and up with the key held, a letter per
    press: Z o, X t, arrows l r u d), then the pause ends.
@@ -28,6 +32,7 @@
 #include <string.h>
 
 #include "../../core/game.h"
+#include "../../core/bugreport.h"
 #include "../../core/assets.h"
 #include "../../core/terrain.h"
 #include "../../core/object.h"
@@ -103,6 +108,20 @@ int sys_list_dir(const char *dir, char names[][SYS_NAME], int max)
     closedir(d);
     return n;
 }
+
+#include <sys/stat.h>
+int sys_make_dir(const char *path)
+{
+#ifdef _WIN32
+    return mkdir(path) == 0;
+#else
+    return mkdir(path, 0777) == 0;
+#endif
+}
+
+static char run_opts[300];          /* the options of this run, for the bug report */
+static const char *load_file;       /* -loadstate FILE */
+static int bug_test;                /* -bugreport */
 static uint32_t new_seed = 1;
 static int nolose;                 /* -nolose: g_state bit 26, a lost village is no game over (test) */
 static int place_steps = -1;        /* -place N: the placement phase lasts N steps (test) */       /* -seed S: random seed before the land is made */                /* -gen: make the land from the snapshot's map seed and compare */
@@ -1069,6 +1088,17 @@ static int save_bmp(const char *path)
     return rc;
 }
 
+static int shot_bmp(const char *path) { return save_bmp(path); }
+
+/* F10 */
+static void bug_report(void)
+{
+    char info[400];
+    snprintf(info, sizeof info, "PC (SDL2), picture %dx%d; options:%s", disp_w, disp_h,
+             run_opts[0] ? run_opts : " none");
+    bugreport_write(info, shot_bmp, ticks128());
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = "extracted/cd", *shot = NULL, *video_dir = NULL, *vshot = NULL;
@@ -1081,6 +1111,11 @@ int main(int argc, char **argv)
     SDL_Renderer *ren;
     SDL_Texture *tex;
 
+    for (i = 1; i < argc; i++)
+        if (strlen(run_opts) + strlen(argv[i]) + 2 < sizeof run_opts) {
+            strcat(run_opts, " ");
+            strcat(run_opts, argv[i]);
+        }
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-data") && i + 1 < argc) dir = argv[++i];
         else if (!strcmp(argv[i], "-demo") && i + 1 < argc) { seg = atoi(argv[++i]); demo_given = 1; }
@@ -1093,6 +1128,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-gen")) gen_test = 1;
         else if (!strcmp(argv[i], "-new") && i + 1 < argc) new_land = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-load") && i + 1 < argc) load_slot = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-loadstate") && i + 1 < argc) { load_file = argv[++i]; load_slot = 99; }
+        else if (!strcmp(argv[i], "-bugreport")) bug_test = 1;
         else if (!strcmp(argv[i], "-f9") && i + 1 < argc) f9_step = strtoul(argv[++i], 0, 10);
         else if (!strcmp(argv[i], "-nomouse")) nomouse = 1;
         else if (!strcmp(argv[i], "-nosound")) nosound = 1;
@@ -1205,8 +1242,8 @@ int main(int argc, char **argv)
             return 1;
         }
         if (load_slot >= 0) {
-            if (!savegame_read(load_slot)) {
-                fprintf(stderr, "no saved game in slot %d of %s\n", load_slot, g_save_dir);
+            if (load_file ? !bugreport_load(load_file) : !savegame_read(load_slot)) {
+                fprintf(stderr, "no saved game or state in %s\n", load_file ? load_file : g_save_dir);
                 return 1;
             }
             if (nolose)
@@ -1268,6 +1305,10 @@ int main(int argc, char **argv)
         g.cam_y = (int16_t)cam_y;
     }
     render();
+    if (bug_test) {
+        bug_report();
+        return 0;
+    }
     wav_write();
     if (g_ground_check > 0)
         printf("ground cache: %ld differing pixels\n", g_ground_diff);
@@ -1329,6 +1370,7 @@ int main(int argc, char **argv)
                 case SDLK_s: save_bmp("horde_shot.bmp"); break;
                 case SDLK_F2: key_press("f2"); break;
                 case SDLK_F3: key_press("f3"); break;
+                case SDLK_F10: bug_report(); break;
                 case SDLK_o: draw_objects = !draw_objects; break;
                 default: break;
                 }
@@ -1360,6 +1402,11 @@ int main(int argc, char **argv)
         }
         if (!g_tax && !g_shop && !g_saves && !g_title && !g_segue && !g_video)
             palcycle_update(ticks128());
+        {
+            Surface ns;
+            surf_init(&ns, screen, cur_w, cur_h, cur_w);
+            bugreport_note(&ns, ticks128());
+        }
         SDL_LockTexture(tex, NULL, (void **)&px, &pitch);
         {   /* the 320 x 200 screens are doubled in a 640-wide picture, all in the middle */
             int f = disp_w >= cur_w * 2 && disp_h >= cur_h * 2 ? 2 : 1, y, x;

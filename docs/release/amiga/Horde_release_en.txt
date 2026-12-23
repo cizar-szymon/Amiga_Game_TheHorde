@@ -1,9 +1,16 @@
 THE HORDE for Amigas with a Warp card - release history
 ========================================================
 
-Reporting a bug: give the release number (on the title screen, or Version Horde in the
-Shell), the Amiga and card, the land and the season and what happened; add the saved
-game (sg*.* in the game's drawer) and RAM:Horde.log if there is one.
+Reporting a bug: press F10 when it happens; the game writes a drawer bugNNN into its
+drawer and opens the report window on the Workbench: e-mail, what happened, Send (see
+Horde_en.txt). The release number is on the title screen and in Version Horde in the
+Shell.
+
+0.03 (23.12.2026)
+-----------------
+- Bug report with F10: a drawer bugNNN (description, screen picture, land state) and
+  the WarpReport window on the Workbench, which sends the report to the author's game
+  server.
 
 0.02 (23.12.2026)
 -----------------

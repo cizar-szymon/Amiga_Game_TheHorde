@@ -5,6 +5,8 @@
 #   releases/amiga/Horde/              the drawer without the game's files (in git):
 #       Horde, Horde.info                 the launcher (settings window), its icon (no Tool Types)
 #       HordeGame                         the game (build/amiga/Horde), started by the launcher
+#       WarpReport                        the shared report program of the ports (F10), no icon:
+#                                         AmigaGAMES/MegaDrive_common/WarpReport/build/WarpReport
 #       doc/, doc.info                    PL/EN descriptions, release history PL/EN/DE, Install.txt
 #       data/ReadMe.txt, music/ReadMe.txt what to put there
 #   releases/amiga/Horde-<v>.zip       the same as a ZIP (in git)
@@ -21,6 +23,7 @@ R=releases/amiga
 D=docs/release/amiga
 B=build/amiga/$G
 L=build/amiga/HordeLaunch
+WR=${WARPREPORT:-../MegaDrive_common/WarpReport/build/WarpReport}
 CD=extracted/cd
 MUS=build/music
 PY=${PYTHON:-python}
@@ -34,6 +37,8 @@ rm -rf "$R/$G"
 mkdir -p "$R/$G/doc" "$R/$G/data" "$R/$G/music"
 cp "$L" "$R/$G/$G"
 cp "$B" "$R/$G/${G}Game"
+[ -f "$WR" ] || { echo "$WR missing (the shared WarpReport, sh build.sh there)" >&2; exit 1; }
+cp "$WR" "$R/$G/WarpReport"
 $PY tools/make_icon.py "$R/$G/$G.info" --frame tools/release/icon/horde_icon.png --crop 0 0 96 60 >/dev/null
 for f in Install.txt $G.txt ${G}_en.txt ${G}_release.txt ${G}_release_en.txt ${G}_release_de.txt; do
 	$PY tools/ascii_text.py "$D/$f" "$R/$G/doc/$f"

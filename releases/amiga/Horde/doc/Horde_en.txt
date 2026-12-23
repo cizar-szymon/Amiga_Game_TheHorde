@@ -32,11 +32,12 @@ Controls
   pause                P, F1            Play                           -
   saved games          F2
   options menu         F3
+  bug report           F10
   back to the title    Esc (at the title: quit)
 Button 1: the sword, put an item down, close a message. Button 2: the item menu (in the
 placement view the placement menu). Any key or button skips a video.
 The keys and the mouse buttons of the first four lines can be changed in the settings
-window; F1, F2, F3 and Esc stay. The other buttons of the CD32 pad do nothing.
+window; F1, F2, F3, F10 and Esc stay. The other buttons of the CD32 pad do nothing.
 
 Keyboard: the game supports only a keyboard connected through USB (to the Warp card).
 With the Amiga keyboard the controls work badly; use a joystick or a CD32 pad instead.
@@ -79,3 +80,20 @@ The game itself is HordeGame; started from the Shell it takes these options:
   STATS            frames and game steps a second in the window title
 
 Error messages of a start from the settings window go to RAM:Horde.log.
+
+Bug report (F10)
+----------------
+F10 at any moment of the game writes a new drawer bugNNN (bug001, bug002...) into the
+game's drawer (or SAVEDIR) with:
+  bugNNN.txt         release, Amiga, settings, land, year, season, money
+  bugNNN-screen.bmp  the picture of the screen in the game's colours
+  bugNNN.bin         the state of the land at that moment
+Then the report window opens on the Workbench (the program WarpReport in the game's
+drawer): type your e-mail (kept for the next time) and what happened, then Send. The
+author's game server gets: the e-mail, the description, the release number, the Amiga's
+data (processor, FPU, Kickstart, Warp card, screen) and the three files of bugNNN. The
+window shows the report's number. Exit closes it without sending. The game waits with
+the music silent and comes back to its screen when the window closes. Without a network
+the files stay in bugNNN and can be sent to the author another way. From the state in
+bugNNN.bin the game goes on exactly the same, also on a PC, so the bug can be seen
+again. The load screen of the game does not list these drawers.

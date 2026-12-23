@@ -115,6 +115,30 @@ void step_reset(void)
         unsup_name[i] = 0;
 }
 
+/* bug report (F10): the step counters and the pass of land_run, saved with the state so a
+   loaded report goes on as the land went on (14 bytes, little endian) */
+void step_store(uint8_t *p)
+{
+    wr_le32(p, (uint32_t)g_step);
+    wr_le32(p + 4, g_clock);
+    wr_le16(p + 8, (uint16_t)g_step_wait);
+    wr_le16(p + 10, (uint16_t)tick_err);
+    p[12] = (uint8_t)sub;
+    p[13] = (uint8_t)sub_count;
+}
+
+/* after step_reset: no snapshot pass, the counters as they were */
+void step_take(const uint8_t *p)
+{
+    g_step = rd_le32(p);
+    g_clock = rd_le32(p + 4);
+    g_step_wait = rd_le16(p + 8);
+    tick_err = (int16_t)rd_le16(p + 10);
+    sub = p[12];
+    sub_count = p[13];
+    fresh = 0;
+}
+
 /* a land started by land_run itself (not a snapshot): the first pass starts normally */
 void step_begin_land(void)
 {
